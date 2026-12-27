@@ -118,6 +118,21 @@ Sources: the Cerebras privacy policy (effective 2024-08-27) and the inference do
 
 Until then, use synthetic data only.
 
+### Clerk (sign-in)
+
+Clerk holds every user's name, email address, phone number (if SMS is used) and sign-in history. It never receives tax data or identifiers. Still, the fact that someone is a client of a tax preparer is itself customer information, so Clerk is a service provider under Safeguards Rule 314.4(f).
+
+Sources: Clerk's security page and DPA, as summarized by search on 2026-12-26. These are self-reported and not yet read in full.
+
+- **SOC 2:** Clerk reports SOC 2 Type 2 since 2022. The report is available on its Business plan and above, on request.
+- **Data location:** U.S.-hosted, with no region choice. That fits the U.S.-only rule.
+- **DPA:** one is published.
+
+**Before real clients sign in:**
+1. Read and accept the DPA.
+2. Get the SOC 2 report, which may need the Business plan.
+3. Give Clerk the written Section 7216 and 6713 notice, if counsel says it applies to a sign-in provider.
+
 ### Document reading
 
 - Azure AI Document Intelligence has prebuilt models for U.S. tax documents: W-2, the 1098 variants, the 1099 variants and the 1040 with its schedules.

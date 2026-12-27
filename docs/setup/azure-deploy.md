@@ -25,7 +25,7 @@ Check current Azure pricing for your region.
 ## Prerequisites
 
 - Azure CLI (`az login` to the target subscription), Terraform 1.9 or later, Docker
-- Entra External ID set up (`docs/setup/entra-external-id.md`)
+- Clerk set up (`docs/setup/clerk.md`)
 - Owner or User Access Administrator on the subscription, because Terraform assigns roles
 
 ## 1. Storage for Terraform state
@@ -46,7 +46,7 @@ Give yourself the "Storage Blob Data Contributor" role on that account.
 ```sh
 cd infra/terraform
 cp backend.hcl.example backend.hcl     # fill in the storage account
-cp dev.tfvars.example dev.tfvars       # fill in subscription, Entra values, preparer name, your IP
+cp dev.tfvars.example dev.tfvars       # fill in subscription, Clerk values, preparer name, your IP
 terraform init -backend-config=backend.hcl
 ```
 

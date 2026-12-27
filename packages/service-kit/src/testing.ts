@@ -38,20 +38,21 @@ export async function createTestDatabase(migrationsDir: string) {
   };
 }
 
-const ISSUER = 'https://test-issuer.example/v2.0';
-const AUDIENCE = 'api://cpagent-test';
+const ISSUER = 'https://test-clerk.example';
+export const TEST_ORIGIN = 'http://localhost:3000';
 
 /**
  * Real token signing and verification with throwaway keys, so tests exercise the same auth code
  * as production. Users are registered with addUser; unregistered subjects resolve to null.
  */
-export async function createTestAuth(selfService: string) {
+export async function createTestAuth(selfService: string, opts: { mfaClaim?: string } = {}) {
   const userKeys = await generateKeyPair('RS256', { extractable: true });
   const jwk = { ...(await exportJWK(userKeys.publicKey)), kid: 'test', alg: 'RS256' };
   const verifyUserToken = createUserTokenVerifier({
     issuer: ISSUER,
-    audience: AUDIENCE,
     keys: createLocalJWKSet({ keys: [jwk] }),
+    authorizedParties: [TEST_ORIGIN],
+    mfaClaim: opts.mfaClaim,
   });
 
   const servicePrivate = new Map<string, string>();
@@ -66,12 +67,12 @@ export async function createTestAuth(selfService: string) {
   const users = new Map<string, Awaited<ReturnType<ResolvePrincipal>>>();
   const resolvePrincipal: ResolvePrincipal = async (subject) => users.get(subject) ?? null;
 
+  /** A token shaped like a Clerk session token: sub is the user, azp the requesting origin. */
   async function userToken(subject: string, claims: Record<string, unknown> = {}) {
-    return new SignJWT({ oid: subject, ...claims })
+    return new SignJWT({ azp: TEST_ORIGIN, sid: `sess_${subject}`, ...claims })
       .setProtectedHeader({ alg: 'RS256', kid: 'test' })
       .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setSubject(`pairwise-${subject}`)
+      .setSubject(subject)
       .setIssuedAt()
       .setExpirationTime('5m')
       .sign(userKeys.privateKey);

@@ -12,7 +12,7 @@ Phase 1 (foundation) is built: the identity, audit, case, vault and consent serv
   - The stack in `docs/PLAN.md` is approved: TypeScript, Next.js, Azure (U.S. regions), PostgreSQL.
   - One repository with separate services.
   - The client interview uses Cerebras Inference.
-  - Sign-in uses Microsoft Entra External ID, with MFA required for every user.
+  - Sign-in uses Clerk, with MFA required for every user. Clerk replaced Microsoft Entra External ID, which could not be set up on the user's accounts.
 - Do not add other languages, frameworks, AI providers or hosting without asking the user.
 
 ## Commands
@@ -36,7 +36,7 @@ Terraform has no local install here. Run it through Docker:
 docker run --rm -v "$PWD/infra/terraform:/tf" -w /tf hashicorp/terraform:latest validate
 ```
 
-Deployment steps are in `docs/setup/azure-deploy.md`. Entra setup is in `docs/setup/entra-external-id.md`.
+Deployment steps are in `docs/setup/azure-deploy.md`. Clerk setup is in `docs/setup/clerk.md`.
 
 ## Architecture
 
@@ -49,7 +49,7 @@ Deployment steps are in `docs/setup/azure-deploy.md`. Entra setup is in `docs/se
   - Tests replace the ports with stubs.
   - Each service has `src/app.ts` (`buildApp(deps)`, testable), `src/main.ts` (wires the real dependencies through `runService`), `src/store.ts` (SQL) and `migrations/*.sql`. Migrations run in name order and are never edited after they are applied; add a new one instead.
 - **Auth** (`service-kit/src/auth.ts`):
-  - Users send Entra access tokens (`Authorization: Bearer`). A service verifies the token, then asks the identity service to map the token's `oid` to a user id, tenant and role (`client` or `cpa`).
+  - Users send Clerk session tokens (`Authorization: Bearer`). A service verifies the token with Clerk's public key, checks the issuer, the requesting origin (`azp`) and the `mfa` claim, then asks the identity service to map `sub` to a user id, tenant and role (`client` or `cpa`).
   - Service-to-service calls send a 60-second Ed25519 token in `x-service-authorization`, signed with the calling service's own key. Each service accepts only the callers whose public keys it was given.
   - Routes declare access with `guard.user([...roles])`, `guard.service([...names])` or `guard.userOrService(...)`.
 - **Case access.** `assertCaseAccess`: a CPA may act on any case in their tenant, and a client only on their own. Other users get 404, not 403.
@@ -131,3 +131,7 @@ The system holds highly sensitive data: Social Security numbers, income and bank
 
 - **No monolithic codebase.** One repository, separate services: each service owns its data and deploys on its own, and services talk only through the interfaces in `packages/contracts`, never through each other's tables. The service list is in `docs/PLAN.md`.
 - **Do not use emojis** anywhere: code, comments, UI text, docs, commit messages or agent output.
+- **Review every backend change for bugs with the code-review plugin.** This covers anything under `services/`, `packages/`, `scripts/` or `infra/`.
+  - Run the review after writing the code and before calling the work done.
+  - Fix the bugs it confirms, then run `npm run typecheck` and `npm test` again.
+  - Tell the user what the review found and what was fixed. If a finding was left unfixed, say so and why.

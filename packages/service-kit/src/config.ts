@@ -25,13 +25,26 @@ export const baseConfigSchema = z.object({
   DATABASE_URL: z.string().min(1),
   RUN_MIGRATIONS_ON_START: booleanString.default(true),
 
-  /** User sign-in tokens from Microsoft Entra External ID. */
+  /** User sign-in tokens from Clerk. The issuer is the Clerk Frontend API URL. */
   AUTH_ISSUER: z.string().min(1),
-  AUTH_AUDIENCE: z.string().min(1),
+  /** Clerk session tokens carry no audience by default. Set this only if a JWT template adds one. */
+  AUTH_AUDIENCE: z.string().min(1).optional(),
+  /** Origins allowed to have requested the token (the azp claim), comma separated. */
+  AUTH_AUTHORIZED_PARTIES: z
+    .string()
+    .optional()
+    .transform((s) => (s ? s.split(',').map((p) => p.trim()).filter(Boolean) : [])),
+  /** Clerk's JWT public key (PEM, base64 encoded), for verification without a network call. */
+  AUTH_JWT_PUBLIC_KEY_B64: z.string().min(1).optional(),
+  /** Alternative to the public key: a JWKS URL. */
   AUTH_JWKS_URI: z.url().optional(),
   /** Development only: a public JWKS (JSON) for locally signed test tokens. */
   AUTH_DEV_JWKS: z.string().optional(),
-  AUTH_REQUIRE_MFA_CLAIM: booleanString.default(false),
+  /**
+   * A boolean session claim that must be true, for example "mfa" mapped to
+   * {{user.two_factor_enabled}} in Clerk's session token settings. Unset turns the check off.
+   */
+  AUTH_MFA_CLAIM: z.string().regex(/^[a-z_]{1,40}$/).optional(),
 
   /** This service's Ed25519 private key, PKCS#8 PEM, base64 encoded. */
   SERVICE_PRIVATE_KEY_B64: z.string().min(1),
@@ -52,9 +65,14 @@ export function loadConfig<S extends z.ZodType<BaseConfig>>(schema: S, env: Node
   const config = result.data;
   if (config.NODE_ENV === 'production') {
     if (config.AUTH_DEV_JWKS) throw new Error('AUTH_DEV_JWKS must not be set in production');
-    if (!config.AUTH_JWKS_URI) throw new Error('AUTH_JWKS_URI is required in production');
-  } else if (!config.AUTH_JWKS_URI && !config.AUTH_DEV_JWKS) {
-    throw new Error('Set AUTH_JWKS_URI or AUTH_DEV_JWKS');
+    if (!config.AUTH_JWT_PUBLIC_KEY_B64 && !config.AUTH_JWKS_URI) {
+      throw new Error('AUTH_JWT_PUBLIC_KEY_B64 or AUTH_JWKS_URI is required in production');
+    }
+    if (!config.AUTH_AUDIENCE && config.AUTH_AUTHORIZED_PARTIES.length === 0) {
+      throw new Error('AUTH_AUTHORIZED_PARTIES (or AUTH_AUDIENCE) is required in production');
+    }
+  } else if (!config.AUTH_JWT_PUBLIC_KEY_B64 && !config.AUTH_JWKS_URI && !config.AUTH_DEV_JWKS) {
+    throw new Error('Set AUTH_JWT_PUBLIC_KEY_B64, AUTH_JWKS_URI or AUTH_DEV_JWKS');
   }
   return config;
 }

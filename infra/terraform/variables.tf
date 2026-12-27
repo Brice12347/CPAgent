@@ -31,19 +31,25 @@ variable "operator_ip_cidrs" {
   default     = []
 }
 
-variable "entra_issuer" {
-  description = "Issuer of Entra External ID tokens, for example https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0"
+variable "clerk_issuer" {
+  description = "Clerk Frontend API URL, the iss of session tokens, for example https://clerk.example.com"
   type        = string
 }
 
-variable "entra_audience" {
-  description = "Audience (application ID URI or client id) of the CPAgent API registration."
+variable "clerk_jwt_public_key" {
+  description = "Clerk's JWT public key (PEM), from the API keys page of the Clerk Dashboard. Public, not a secret."
   type        = string
 }
 
-variable "entra_jwks_uri" {
-  description = "JWKS URL of the Entra External ID tenant."
+variable "clerk_authorized_parties" {
+  description = "Origins of the CPAgent front ends allowed to send session tokens (the azp claim)."
+  type        = list(string)
+}
+
+variable "clerk_mfa_claim" {
+  description = "Session token claim that must be true, mapped to {{user.two_factor_enabled}} in Clerk. Empty turns the check off."
   type        = string
+  default     = "mfa"
 }
 
 variable "preparer_name" {

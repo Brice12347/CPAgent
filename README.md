@@ -22,8 +22,7 @@ npm run dev            # runs every service, restarting on changes
 node scripts/smoke.ts  # end-to-end check against the running services (fresh database)
 ```
 
-Locally, sign-in tokens are signed with a development key instead of coming from Entra External
-ID. `npm run dev:token -- <subject>` prints one for a made-up user.
+Locally, sign-in tokens are signed with a development key instead of coming from Clerk. `npm run dev:token -- <subject>` prints one for a made-up user.
 
 To start over with an empty database: `docker compose down -v && npm run db:up`.
 
@@ -48,4 +47,4 @@ npx vitest run test/case.test.ts -t "facts"   # one file or test name, from insi
 | `services/vault` | Encrypted SSNs, ITINs, bank numbers and dates of birth |
 | `services/consent` | Section 7216 consent wording and signed consents |
 | `infra/terraform` | Azure environment |
-| `docs/setup` | Entra External ID and Azure deployment guides |
+| `docs/setup` | Clerk and Azure deployment guides |

@@ -115,7 +115,7 @@ export function buildApp(deps: IdentityDeps): FastifyInstance {
     return toInvitation(row);
   });
 
-  /** A client who has signed up in Entra turns their invitation into an account. */
+  /** A client who has signed up with Clerk turns their invitation into an account. */
   app.post('/invitations/accept', { preHandler: guard.tokenOnly() }, async (req, reply) => {
     const body = identity.AcceptInvitationRequest.parse(req.body);
     let result;

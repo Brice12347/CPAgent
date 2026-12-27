@@ -10,6 +10,7 @@ export const SERVICES = {
 export type ServiceName = keyof typeof SERVICES;
 export const SERVICE_NAMES = Object.keys(SERVICES) as ServiceName[];
 
-export const DEV_ISSUER = 'https://dev.cpagent.local/v2.0';
-export const DEV_AUDIENCE = 'api://cpagent-dev';
+/** Stands in for the Clerk Frontend API URL and the front end's origin during local development. */
+export const DEV_ISSUER = 'https://dev-clerk.cpagent.local';
+export const DEV_ORIGIN = 'http://localhost:3000';
 export const DEV_DIR = new URL('../.dev/', import.meta.url);

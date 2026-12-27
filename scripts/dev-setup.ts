@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { exportJWK, exportPKCS8, exportSPKI, generateKeyPair } from 'jose';
-import { DEV_AUDIENCE, DEV_DIR, DEV_ISSUER, SERVICES, SERVICE_NAMES } from './services.ts';
+import { DEV_DIR, DEV_ISSUER, DEV_ORIGIN, SERVICES, SERVICE_NAMES } from './services.ts';
 
 const force = process.argv.includes('--force');
 const envPath = (name: string) => new URL(`../services/${name}/.env`, import.meta.url);
@@ -44,7 +44,7 @@ for (const name of SERVICE_NAMES) {
     'LOG_LEVEL=info',
     `DATABASE_URL=postgres://cpagent:cpagent-dev-only@localhost:5433/cpagent_${name}`,
     `AUTH_ISSUER=${DEV_ISSUER}`,
-    `AUTH_AUDIENCE=${DEV_AUDIENCE}`,
+    `AUTH_AUTHORIZED_PARTIES=${DEV_ORIGIN}`,
     `AUTH_DEV_JWKS='${JSON.stringify({ keys: [publicJwk] })}'`,
     `SERVICE_PRIVATE_KEY_B64=${keys[name]!.privateB64}`,
     `SERVICE_PUBLIC_KEYS_JSON='${JSON.stringify(callers)}'`,

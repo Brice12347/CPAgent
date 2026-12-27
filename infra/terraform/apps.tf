@@ -144,15 +144,22 @@ resource "azurerm_container_app" "service" {
       }
       env {
         name  = "AUTH_ISSUER"
-        value = var.entra_issuer
+        value = var.clerk_issuer
       }
       env {
-        name  = "AUTH_AUDIENCE"
-        value = var.entra_audience
+        name  = "AUTH_JWT_PUBLIC_KEY_B64"
+        value = base64encode(var.clerk_jwt_public_key)
       }
       env {
-        name  = "AUTH_JWKS_URI"
-        value = var.entra_jwks_uri
+        name  = "AUTH_AUTHORIZED_PARTIES"
+        value = join(",", var.clerk_authorized_parties)
+      }
+      dynamic "env" {
+        for_each = var.clerk_mfa_claim == "" ? [] : [var.clerk_mfa_claim]
+        content {
+          name  = "AUTH_MFA_CLAIM"
+          value = env.value
+        }
       }
       env {
         name  = "AZURE_CLIENT_ID"

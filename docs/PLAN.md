@@ -1,6 +1,6 @@
 # Tech stack plan
 
-Status: **approved by the user on 2026-12-26**, including Microsoft Entra External ID as the identity provider. **Phase 1 is built** (see "Phase 1 as built" below). Compliance reasons behind the choices are in [COMPLIANCE.md](COMPLIANCE.md).
+Status: **approved by the user on 2026-12-26**. The identity provider changed to Clerk the same day (see "Identity provider"). **Phase 1 is built** (see "Phase 1 as built" below). Compliance reasons behind the choices are in [COMPLIANCE.md](COMPLIANCE.md).
 
 ## MVP scope
 
@@ -41,7 +41,7 @@ The data model keeps a tenant ID on every record, set to the single CPA for now,
 | File storage | Azure Blob Storage, private, encrypted with customer-managed keys | Uploaded documents and generated PDFs | None needed |
 | Secrets and keys | Azure Key Vault | Encryption keys for the identifier vault and storage, API keys | None needed |
 | Real time | Azure Web PubSub (WebSockets) | Live interview streaming, the CPA watching a session, in-app messaging | Self-hosted socket server |
-| Authentication | Microsoft Entra External ID (an external tenant), with MFA required for every user. See "Identity provider" below | Safeguards Rule MFA requirement, and it adds no vendor outside Azure | None needed |
+| Authentication | Clerk, with MFA required for every user. See "Identity provider" below | Microsoft Entra External ID was the first choice but could not be set up on the user's accounts | Auth0 |
 | Interview model | **Cerebras Inference** (fixed decision) | Fast responses keep the interview conversational | None |
 | Document reading | Azure AI Document Intelligence, U.S. tax models | Structured fields with confidence scores for each value | None needed |
 | PDF filling | `pdf-lib`, filling the IRS fillable PDFs for each tax year | Fills AcroForm fields directly | None needed |
@@ -195,7 +195,7 @@ The first filing season in view is tax year 2026 (returns filed in 2027). The ta
 
 **Not done in Phase 1:**
 - Nothing is deployed to Azure. That needs your subscription.
-- The Entra tenant has not been created. Setting it up is a manual step: `docs/setup/entra-external-id.md`.
+- Clerk has not been set up. Setting it up is a manual step: `docs/setup/clerk.md`.
 
 **Later improvements noted:**
 - Move service-to-service tokens to Azure managed identities.
@@ -203,20 +203,22 @@ The first filing season in view is tax year 2026 (returns filed in 2027). The ta
 
 ## Identity provider
 
-**Decided: Microsoft Entra External ID**, using an external tenant. Chosen because it is part of Azure, so it adds no new vendor to vet and stays inside the same contract and compliance boundary. Clerk and Auth0 were the alternatives considered.
+**Decided: Clerk** (2026-12-26). It replaces Microsoft Entra External ID: the user's Azure for Students account is on a college tenant that cannot create an External ID tenant, and a personal Microsoft account did not work either. The college tenant itself was ruled out because the school's IT staff would control client accounts and see their sign-ins, and MFA could not be required.
 
-The identity provider handles signing in: accounts, passwords, the MFA second factor, password resets and sessions. CPAgent does not build its own.
+The identity provider handles signing in: accounts, passwords, the MFA second factor, password resets and sessions. CPAgent does not build its own. Setup steps are in `docs/setup/clerk.md`.
 
-Setup notes from Microsoft's docs (checked 2026-12-26; confirm against the live docs when building):
+Notes from Clerk's docs (checked 2026-12-26; confirm against the live docs when building):
 
-- **First factor:** use "email with password". If the first factor is an emailed one-time code, the same email code cannot also serve as the second factor.
-- **Second factor:**
-  - Email one-time passcode is available.
-  - SMS is a paid add-on, and Microsoft's own SMS delivery cannot be swapped for another SMS provider.
-  - Authenticator apps (TOTP) and passkeys did not appear to be offered for customer sign-ins.
-- **Requiring MFA:** enable the methods in the Entra admin center, then add a Conditional Access policy that requires MFA for all users. The CPA and clients both sign in through the same external tenant.
-- **Ask counsel:** is an emailed code a strong enough second factor for the CPA's account? It is weaker than SMS or an authenticator app if the email account is compromised. Consider requiring SMS for the CPA.
-- **Next.js integration:** uses Microsoft's MSAL libraries. Check the current recommended approach for Next.js when building `identity`.
+- **Tokens:**
+  - Session tokens are RS256 JWTs. The user is `sub`, the issuer is the Clerk Frontend API URL, and `azp` is the origin that requested the token.
+  - There is no audience claim by default, so the services check `azp` against an allow-list.
+  - The services verify tokens with Clerk's JWT public key, with no network call.
+- **MFA:**
+  - Authenticator apps (TOTP), SMS and backup codes are available, plus a "Require multi-factor authentication" setting for all users.
+  - It is free in development instances and needs a paid plan in production.
+  - The services also check an `mfa` session claim mapped to `{{user.two_factor_enabled}}`.
+- **Compliance:** Clerk reports SOC 2 Type 2 (the report is available on its Business plan), a DPA, and U.S. hosting with no region choice. It becomes a vendor under the Safeguards Rule; see `docs/COMPLIANCE.md`.
+- **Next.js:** Clerk has a first-party Next.js SDK, used by the front ends from Phase 2.
 
 ## Open decisions for the user
 

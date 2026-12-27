@@ -39,6 +39,19 @@ describe('guards', () => {
     expect((await app.inject({ url: '/cpa', headers: { authorization: `Bearer ${tampered}` } })).statusCode).toBe(401);
   });
 
+  it('rejects a token requested by another origin', async () => {
+    const { auth, app } = await setup();
+    const token = await auth.userToken('cpa-sub', { azp: 'https://evil.example' });
+    expect((await app.inject({ url: '/cpa', headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(401);
+  });
+
+  it('requires the MFA claim when configured', async () => {
+    const auth = await createTestAuth('case', { mfaClaim: 'mfa' });
+    await expect(auth.verifyUserToken(await auth.userToken('u1'))).rejects.toThrow('mfa_required');
+    await expect(auth.verifyUserToken(await auth.userToken('u1', { mfa: 'true' }))).rejects.toThrow('mfa_required');
+    await expect(auth.verifyUserToken(await auth.userToken('u1', { mfa: true }))).resolves.toMatchObject({ subject: 'u1' });
+  });
+
   it('accepts only allowed services', async () => {
     const { auth, app } = await setup();
     expect((await app.inject({ url: '/internal', headers: await auth.asService('interview') })).statusCode).toBe(200);

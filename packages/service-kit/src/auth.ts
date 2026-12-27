@@ -27,37 +27,46 @@ declare module 'fastify' {
   }
 }
 
-// ---- User tokens (Microsoft Entra External ID) ----
+// ---- User tokens (Clerk session tokens) ----
 
 export type VerifyUserToken = (token: string) => Promise<{ subject: string; claims: JWTPayload }>;
 
+export type UserTokenKeys = JWTVerifyGetKey | Awaited<ReturnType<typeof importSPKI>>;
+
+/**
+ * Verifies a sign-in token: signature, issuer, expiry, and either the audience or the origin that
+ * requested it (Clerk's azp claim). The user is identified by sub.
+ */
 export function createUserTokenVerifier(opts: {
   issuer: string;
-  audience: string;
-  keys: JWTVerifyGetKey;
-  requireMfaClaim?: boolean;
+  keys: UserTokenKeys;
+  audience?: string;
+  authorizedParties?: string[];
+  mfaClaim?: string;
 }): VerifyUserToken {
+  const parties = opts.authorizedParties ?? [];
   return async (token) => {
     let payload: JWTPayload;
     try {
-      ({ payload } = await jwtVerify(token, opts.keys, {
-        issuer: opts.issuer,
-        audience: opts.audience,
-        algorithms: ['RS256'],
-        clockTolerance: 30,
-      }));
+      const options = { issuer: opts.issuer, audience: opts.audience, algorithms: ['RS256'], clockTolerance: 5 };
+      ({ payload } =
+        typeof opts.keys === 'function' ? await jwtVerify(token, opts.keys, options) : await jwtVerify(token, opts.keys, options));
     } catch {
       throw new HttpError(401, 'unauthenticated');
     }
-    // Entra identifies a user by the object id (oid); sub differs per application.
-    const subject = typeof payload['oid'] === 'string' ? payload['oid'] : payload.sub;
-    if (!subject) throw new HttpError(401, 'unauthenticated');
-    if (opts.requireMfaClaim) {
-      const amr = payload['amr'];
-      if (!Array.isArray(amr) || !amr.includes('mfa')) throw new HttpError(401, 'mfa_required');
+    if (parties.length > 0) {
+      const azp = payload['azp'];
+      if (typeof azp !== 'string' || !parties.includes(azp)) throw new HttpError(401, 'unauthenticated');
     }
+    const subject = payload.sub;
+    if (!subject) throw new HttpError(401, 'unauthenticated');
+    if (opts.mfaClaim && payload[opts.mfaClaim] !== true) throw new HttpError(401, 'mfa_required');
     return { subject, claims: payload };
   };
+}
+
+export async function importUserTokenPublicKey(pem: string) {
+  return importSPKI(pem, 'RS256');
 }
 
 // ---- Service tokens (service-to-service calls) ----

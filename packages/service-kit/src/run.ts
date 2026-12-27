@@ -6,6 +6,7 @@ import {
   createServiceTokenSigner,
   createServiceTokenVerifier,
   createUserTokenVerifier,
+  importUserTokenPublicKey,
   type ResolvePrincipal,
   type VerifyServiceToken,
   type VerifyUserToken,
@@ -37,14 +38,17 @@ export async function runService<S extends z.ZodType<BaseConfig>>(opts: {
   const pool = createPool(config.DATABASE_URL);
   if (config.RUN_MIGRATIONS_ON_START) await runMigrations(pool, opts.migrationsDir);
 
-  const keys = config.AUTH_JWKS_URI
-    ? createRemoteJWKSet(new URL(config.AUTH_JWKS_URI))
-    : createLocalJWKSet(JSON.parse(config.AUTH_DEV_JWKS ?? '{}') as JSONWebKeySet);
+  const keys = config.AUTH_JWT_PUBLIC_KEY_B64
+    ? await importUserTokenPublicKey(decodeB64(config.AUTH_JWT_PUBLIC_KEY_B64))
+    : config.AUTH_JWKS_URI
+      ? createRemoteJWKSet(new URL(config.AUTH_JWKS_URI))
+      : createLocalJWKSet(JSON.parse(config.AUTH_DEV_JWKS ?? '{}') as JSONWebKeySet);
   const verifyUserToken = createUserTokenVerifier({
     issuer: config.AUTH_ISSUER,
-    audience: config.AUTH_AUDIENCE,
     keys,
-    requireMfaClaim: config.AUTH_REQUIRE_MFA_CLAIM,
+    audience: config.AUTH_AUDIENCE,
+    authorizedParties: config.AUTH_AUTHORIZED_PARTIES,
+    mfaClaim: config.AUTH_MFA_CLAIM,
   });
   const sign = await createServiceTokenSigner(opts.name, decodeB64(config.SERVICE_PRIVATE_KEY_B64));
   const publicKeys = Object.fromEntries(Object.entries(config.SERVICE_PUBLIC_KEYS_JSON).map(([k, v]) => [k, decodeB64(v)]));
