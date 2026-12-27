@@ -4,7 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-There is no code yet. The tech stack has not been chosen. Do not pick languages, frameworks, AI providers or hosting without asking the user. Add build, test and run commands to this file once they exist.
+There is no code yet. Add build, test and run commands to this file once they exist.
+
+- `docs/PLAN.md` holds the proposed tech stack, the module list and the phases. It is a proposal: do not treat anything in it as approved unless this file says so. Do not choose languages, frameworks, AI providers or hosting without asking the user.
+- `docs/COMPLIANCE.md` holds the compliance research and the open questions for counsel.
+- **Decided:** the client interview uses Cerebras Inference.
 
 ## What CPAgent is
 
@@ -24,7 +28,7 @@ CPAgent is a website that helps CPAs prepare their clients' tax returns. An AI a
 - Can stop an interview partway through and come back later without losing progress.
 
 **CPA**
-- Has direct contact with the client, separate from the agent.
+- Has direct contact with the client through in-app messaging, separate from the agent interview. Messages are client tax data and get the same protection as the rest of it (see Security and compliance).
 - Can watch an interview while it is in progress and step in if the client needs help.
 - Gets the result of the interview: the filled return and the detailed summary.
 - Chooses the output format: a filled IRS PDF, or an export to the CPA's tax software.
@@ -52,15 +56,14 @@ The summary is written for the CPA and must contain:
 
 ## Security and compliance
 
-The system will hold highly sensitive data: Social Security numbers, income and bank details. The requirements have **not been decided yet**, and the user has asked for help working them out. Treat this as an open workstream, and raise it whenever a design choice depends on it. Requirements to research and confirm with a qualified professional before building anything that stores or sends client data:
+The system holds highly sensitive data: Social Security numbers, income and bank details. The research is in `docs/COMPLIANCE.md`. Its conclusions still need an attorney's review, and the user has asked for help with this area, so raise compliance whenever a design choice depends on it. These rules apply now:
 
-- **FTC Safeguards Rule (Gramm-Leach-Bliley Act).** Tax preparers are covered. It requires a written information security plan, multi-factor authentication, encryption of customer data and a designated person responsible for security.
-- **IRS Publication 4557**, "Safeguarding Taxpayer Data", the IRS's security guidance for tax professionals.
-- **IRC Section 7216** and its regulations, which limit how tax return information can be used and disclosed. Find out whether sending client data to an AI provider or other third-party service needs the client's written consent.
-- How the AI provider and any document-reading service handle data (retention, training use, where data is stored), and what contracts are needed with them.
-- Data retention and deletion policy, access controls between CPA firms and between clients, and audit logging of who viewed or changed a return.
-
-Until these are settled, do not design anything that logs, caches or sends client tax data anywhere it does not strictly need to go.
+- All client data is stored and processed in the United States only (IRC Section 7216 location rules).
+- SSNs, ITINs, full bank account and routing numbers, and dates of birth never go into an AI model prompt. They live in a separate encrypted vault, and the model sees placeholders.
+- No real client data goes to Cerebras or any other vendor until the gating items in `docs/COMPLIANCE.md` are met. Use synthetic data in development and tests, never real client data.
+- Build to the full FTC Safeguards Rule: encryption in transit and at rest, MFA for every user (clients and CPAs), need-to-know access separated by firm and client, and audit logging of user activity.
+- Logs, error reports and analytics must not contain client tax data.
+- No client interview starts until a signed Section 7216 consent is recorded. The consent wording comes from counsel.
 
 ## Code guidelines
 
