@@ -31,12 +31,18 @@ export type ServiceContext<C extends BaseConfig> = {
 export async function runService<S extends z.ZodType<BaseConfig>>(opts: {
   name: string;
   configSchema: S;
-  migrationsDir: string;
+  /** Omit for a service without a database. */
+  migrationsDir?: string;
   build: (ctx: ServiceContext<z.infer<S>>) => Promise<FastifyInstance> | FastifyInstance;
 }): Promise<void> {
   const config = loadConfig(opts.configSchema);
-  const pool = createPool(config.DATABASE_URL);
-  if (config.RUN_MIGRATIONS_ON_START) await runMigrations(pool, opts.migrationsDir);
+  let pool: Pool | null = null;
+  if (opts.migrationsDir) {
+    if (!config.DATABASE_URL) throw new Error('DATABASE_URL is required');
+    pool = createPool(config.DATABASE_URL);
+    if (config.RUN_MIGRATIONS_ON_START) await runMigrations(pool, opts.migrationsDir);
+  }
+  const db = pool;
 
   const keys = config.AUTH_JWT_PUBLIC_KEY_B64
     ? await importUserTokenPublicKey(decodeB64(config.AUTH_JWT_PUBLIC_KEY_B64))
@@ -57,7 +63,10 @@ export async function runService<S extends z.ZodType<BaseConfig>>(opts: {
 
   const app = await opts.build({
     config,
-    pool,
+    get pool(): Pool {
+      if (!db) throw new Error(`${opts.name} has no database`);
+      return db;
+    },
     serviceClient,
     verifyUserToken,
     verifyServiceToken,
@@ -67,7 +76,7 @@ export async function runService<S extends z.ZodType<BaseConfig>>(opts: {
   app.get('/healthz', async () => ({ ok: true }));
   app.get('/readyz', async (_req, reply) => {
     try {
-      await pool.query('SELECT 1');
+      if (db) await db.query('SELECT 1');
       return { ok: true };
     } catch {
       return reply.status(503).send({ ok: false });
@@ -76,7 +85,7 @@ export async function runService<S extends z.ZodType<BaseConfig>>(opts: {
 
   const shutdown = async () => {
     await app.close();
-    await pool.end();
+    await db?.end();
     process.exit(0);
   };
   process.once('SIGTERM', shutdown);

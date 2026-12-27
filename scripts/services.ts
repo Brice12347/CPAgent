@@ -5,6 +5,8 @@ export const SERVICES = {
   case: 4103,
   vault: 4104,
   consent: 4105,
+  'llm-gateway': 4106,
+  interview: 4107,
 } as const;
 
 export type ServiceName = keyof typeof SERVICES;

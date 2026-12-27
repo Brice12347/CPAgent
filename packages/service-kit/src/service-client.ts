@@ -7,6 +7,8 @@ export type ServiceRequest<T> = {
   path: string;
   body?: unknown;
   schema: z.ZodType<T>;
+  /** Overrides the client's default timeout, for slow calls such as the AI model. */
+  timeoutMs?: number;
 };
 
 export type ServiceClient = {
@@ -36,7 +38,7 @@ export function createServiceClient(opts: {
           method: req.method,
           headers,
           body: req.body === undefined ? undefined : JSON.stringify(req.body),
-          signal: AbortSignal.timeout(opts.timeoutMs ?? 5_000),
+          signal: AbortSignal.timeout(req.timeoutMs ?? opts.timeoutMs ?? 5_000),
         });
       } catch {
         throw new HttpError(502, 'upstream_unavailable', `${service} is unavailable`);

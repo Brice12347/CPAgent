@@ -1,0 +1,206 @@
+import { z } from 'zod';
+import { IdentifierKind, Uuid } from './common.ts';
+
+/**
+ * The facts the interview collects in Phase 2: a federal 1040 with W-2 wages, interest, dividends
+ * and the standard deduction. Anything outside this scope becomes an open question for the CPA.
+ *
+ * Keys may contain [i] for repeated items, for example income.w2[i].wages. A matching *_count fact
+ * says how many items there are.
+ */
+
+export const FactType = z.enum(['text', 'money', 'count', 'yes_no', 'choice', 'ein', 'state', 'zip']);
+export type FactType = z.infer<typeof FactType>;
+
+export type FactDefinition = {
+  key: string;
+  type: FactType;
+  label: string;
+  /** Where the value comes from on a form, to help the agent ask precisely. */
+  hint?: string;
+  choices?: readonly string[];
+  /** Required only when this returns true for the facts recorded so far. */
+  when?: (facts: FactMap) => boolean;
+};
+
+export type IdentifierRequirement = {
+  kind: IdentifierKind;
+  subject: string;
+  label: string;
+  when?: (facts: FactMap) => boolean;
+};
+
+export type FactMap = Record<string, unknown>;
+
+export const FILING_STATUSES = [
+  'single',
+  'married_filing_jointly',
+  'married_filing_separately',
+  'head_of_household',
+  'qualifying_surviving_spouse',
+] as const;
+
+const married = (f: FactMap) => f['filing.status'] === 'married_filing_jointly';
+const wantsDirectDeposit = (f: FactMap) => f['refund.direct_deposit'] === true;
+
+export const FACT_CATALOG: readonly FactDefinition[] = [
+  { key: 'filing.status', type: 'choice', label: 'Filing status', choices: FILING_STATUSES },
+  { key: 'taxpayer.first_name', type: 'text', label: 'Taxpayer first name' },
+  { key: 'taxpayer.last_name', type: 'text', label: 'Taxpayer last name' },
+  { key: 'taxpayer.occupation', type: 'text', label: 'Taxpayer occupation' },
+  { key: 'spouse.first_name', type: 'text', label: 'Spouse first name', when: married },
+  { key: 'spouse.last_name', type: 'text', label: 'Spouse last name', when: married },
+  { key: 'address.street', type: 'text', label: 'Home street address' },
+  { key: 'address.city', type: 'text', label: 'City' },
+  { key: 'address.state', type: 'state', label: 'State (two letters)' },
+  { key: 'address.zip', type: 'zip', label: 'ZIP code' },
+  { key: 'dependents.any', type: 'yes_no', label: 'Does anyone qualify as a dependent?' },
+
+  { key: 'income.w2_count', type: 'count', label: 'Number of W-2 forms' },
+  { key: 'income.w2[i].employer_name', type: 'text', label: 'Employer name', hint: 'W-2 box c' },
+  { key: 'income.w2[i].employer_ein', type: 'ein', label: 'Employer EIN', hint: 'W-2 box b, format 12-3456789' },
+  { key: 'income.w2[i].wages', type: 'money', label: 'Wages, tips, other compensation', hint: 'W-2 box 1' },
+  { key: 'income.w2[i].federal_withholding', type: 'money', label: 'Federal income tax withheld', hint: 'W-2 box 2' },
+
+  { key: 'income.interest_count', type: 'count', label: 'Number of 1099-INT forms (or banks paying interest)' },
+  { key: 'income.interest[i].payer', type: 'text', label: 'Payer name', hint: '1099-INT payer' },
+  { key: 'income.interest[i].amount', type: 'money', label: 'Interest income', hint: '1099-INT box 1' },
+
+  { key: 'income.dividends_count', type: 'count', label: 'Number of 1099-DIV forms' },
+  { key: 'income.dividends[i].payer', type: 'text', label: 'Payer name', hint: '1099-DIV payer' },
+  { key: 'income.dividends[i].ordinary', type: 'money', label: 'Total ordinary dividends', hint: '1099-DIV box 1a' },
+  { key: 'income.dividends[i].qualified', type: 'money', label: 'Qualified dividends', hint: '1099-DIV box 1b' },
+
+  { key: 'income.other_any', type: 'yes_no', label: 'Any other income (self-employment, sales of stock, rental, retirement, unemployment, gambling, crypto, etc.)?' },
+  { key: 'deductions.wants_to_itemize', type: 'yes_no', label: 'Does the client want to itemize instead of taking the standard deduction?' },
+  { key: 'payments.estimated_any', type: 'yes_no', label: 'Did the client make estimated tax payments for the year?' },
+  { key: 'refund.direct_deposit', type: 'yes_no', label: 'Direct deposit of any refund?' },
+];
+
+export const IDENTIFIER_REQUIREMENTS: readonly IdentifierRequirement[] = [
+  { kind: 'ssn', subject: 'taxpayer', label: "Taxpayer's SSN or ITIN" },
+  { kind: 'date_of_birth', subject: 'taxpayer', label: "Taxpayer's date of birth" },
+  { kind: 'ssn', subject: 'spouse', label: "Spouse's SSN or ITIN", when: married },
+  { kind: 'date_of_birth', subject: 'spouse', label: "Spouse's date of birth", when: married },
+  { kind: 'bank_routing', subject: 'refund', label: 'Routing number for the refund account', when: wantsDirectDeposit },
+  { kind: 'bank_account', subject: 'refund', label: 'Account number for the refund account', when: wantsDirectDeposit },
+];
+
+const COUNTED: Array<{ count: string; prefix: string }> = [
+  { count: 'income.w2_count', prefix: 'income.w2' },
+  { count: 'income.interest_count', prefix: 'income.interest' },
+  { count: 'income.dividends_count', prefix: 'income.dividends' },
+];
+
+const MAX_ITEMS = 20;
+
+/** Finds the catalog entry for a concrete key such as income.w2[1].wages. */
+export function definitionFor(key: string): FactDefinition | undefined {
+  const generic = key.replace(/\[\d+\]/g, '[i]');
+  const def = FACT_CATALOG.find((d) => d.key === generic);
+  if (!def) return undefined;
+  const index = /\[(\d+)\]/.exec(key);
+  if (index && Number(index[1]) >= MAX_ITEMS) return undefined;
+  return def;
+}
+
+/** Parses and checks a value the agent wants to record. Returns the stored value or a reason. */
+export function parseFactValue(def: FactDefinition, raw: string): { ok: true; value: string | number | boolean } | { ok: false; reason: string } {
+  const s = raw.trim();
+  switch (def.type) {
+    case 'text':
+      return s.length > 0 && s.length <= 200 ? { ok: true, value: s } : { ok: false, reason: 'text must be 1 to 200 characters' };
+    case 'money': {
+      const cleaned = s.replace(/[$,\s]/g, '');
+      if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return { ok: false, reason: 'money must be a non-negative amount like 1234.56' };
+      const n = Number(cleaned);
+      return n <= 100_000_000 ? { ok: true, value: n } : { ok: false, reason: 'amount is too large' };
+    }
+    case 'count': {
+      if (!/^\d{1,2}$/.test(s) || Number(s) > MAX_ITEMS) return { ok: false, reason: `count must be 0 to ${MAX_ITEMS}` };
+      return { ok: true, value: Number(s) };
+    }
+    case 'yes_no':
+      if (/^(yes|true)$/i.test(s)) return { ok: true, value: true };
+      if (/^(no|false)$/i.test(s)) return { ok: true, value: false };
+      return { ok: false, reason: 'answer must be yes or no' };
+    case 'choice':
+      return def.choices?.includes(s) ? { ok: true, value: s } : { ok: false, reason: `must be one of: ${def.choices?.join(', ')}` };
+    case 'ein':
+      return /^\d{2}-\d{7}$/.test(s) ? { ok: true, value: s } : { ok: false, reason: 'EIN must look like 12-3456789' };
+    case 'state':
+      return /^[A-Za-z]{2}$/.test(s) ? { ok: true, value: s.toUpperCase() } : { ok: false, reason: 'state must be two letters' };
+    case 'zip':
+      return /^\d{5}(-\d{4})?$/.test(s) ? { ok: true, value: s } : { ok: false, reason: 'ZIP must look like 12345 or 12345-6789' };
+  }
+}
+
+export type ChecklistItem = { key: string; label: string; hint?: string };
+export type IdentifierItem = { kind: IdentifierKind; subject: string; label: string };
+
+/**
+ * What is still needed, given the facts and identifiers recorded so far. Repeated items expand
+ * once their count is known: income.w2_count = 2 requires income.w2[0].* and income.w2[1].*.
+ */
+export function remainingItems(facts: FactMap, identifiers: Array<{ kind: string; subject: string }>) {
+  const missingFacts: ChecklistItem[] = [];
+  for (const def of FACT_CATALOG) {
+    if (def.when && !def.when(facts)) continue;
+    if (def.key.includes('[i]')) {
+      const group = COUNTED.find((c) => def.key.startsWith(`${c.prefix}[i]`));
+      const count = group ? facts[group.count] : undefined;
+      if (typeof count !== 'number') continue;
+      for (let i = 0; i < Math.min(count, MAX_ITEMS); i++) {
+        const key = def.key.replace('[i]', `[${i}]`);
+        if (!(key in facts)) missingFacts.push({ key, label: `${def.label} (item ${i + 1})`, hint: def.hint });
+      }
+    } else if (!(def.key in facts)) {
+      missingFacts.push({ key: def.key, label: def.label, hint: def.hint });
+    }
+  }
+  const missingIdentifiers: IdentifierItem[] = IDENTIFIER_REQUIREMENTS.filter(
+    (r) => (!r.when || r.when(facts)) && !identifiers.some((i) => i.subject === r.subject && (i.kind === r.kind || (r.kind === 'ssn' && i.kind === 'itin'))),
+  ).map(({ kind, subject, label }) => ({ kind, subject, label }));
+  return { missingFacts, missingIdentifiers };
+}
+
+// ---- Interview API ----
+
+export const NoteKind = z.enum(['open_question', 'flag', 'missing_document']);
+export type NoteKind = z.infer<typeof NoteKind>;
+
+export const InterviewNote = z.object({
+  id: Uuid,
+  kind: NoteKind,
+  text: z.string(),
+  factKey: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type InterviewNote = z.infer<typeof InterviewNote>;
+
+/** Something the client's screen should show next, outside the chat. */
+export const UiAction = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('secure_identifier'), kind: IdentifierKind, subject: z.string(), label: z.string() }),
+  z.object({ type: z.literal('finished') }),
+]);
+export type UiAction = z.infer<typeof UiAction>;
+
+export const ChatMessage = z.object({
+  id: Uuid,
+  role: z.enum(['client', 'agent']),
+  text: z.string(),
+  createdAt: z.string(),
+});
+export type ChatMessage = z.infer<typeof ChatMessage>;
+
+export const SendMessageRequest = z.object({
+  text: z.string().trim().min(1).max(4000),
+});
+
+export const InterviewState = z.object({
+  caseId: Uuid,
+  messages: z.array(ChatMessage),
+  actions: z.array(UiAction),
+  progress: z.object({ remaining: z.number(), identifiersRemaining: z.number() }),
+});
+export type InterviewState = z.infer<typeof InterviewState>;

@@ -4,11 +4,29 @@
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { exportJWK, exportPKCS8, exportSPKI, generateKeyPair } from 'jose';
 import { DEV_DIR, DEV_ISSUER, DEV_ORIGIN, SERVICES, SERVICE_NAMES } from './services.ts';
 
 const force = process.argv.includes('--force');
+/** --auth=clerk uses the Clerk development instance (config/clerk.development.json) instead of local tokens. */
+const authMode = process.argv.find((a) => a.startsWith('--auth='))?.slice(7) ?? 'local';
+if (authMode !== 'local' && authMode !== 'clerk') {
+  console.error('--auth must be local or clerk');
+  process.exit(1);
+}
+const clerk = JSON.parse(await readFile(new URL('../config/clerk.development.json', import.meta.url), 'utf8')) as { issuer: string; jwksUri: string };
+
+/** The Cerebras key lives in .dev/cerebras.env, written by the user, never in the repository. */
+async function cerebrasKey(): Promise<string | null> {
+  try {
+    const text = await readFile(new URL('cerebras.env', DEV_DIR), 'utf8');
+    return /^CEREBRAS_API_KEY=(\S+)$/m.exec(text)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+const cerebras = await cerebrasKey();
 const envPath = (name: string) => new URL(`../services/${name}/.env`, import.meta.url);
 
 if (!force && SERVICE_NAMES.some((n) => existsSync(envPath(n)))) {
@@ -42,10 +60,11 @@ for (const name of SERVICE_NAMES) {
     // Listen only on this computer, not the local network.
     'HOST=127.0.0.1',
     'LOG_LEVEL=info',
-    `DATABASE_URL=postgres://cpagent:cpagent-dev-only@localhost:5433/cpagent_${name}`,
-    `AUTH_ISSUER=${DEV_ISSUER}`,
+    ...(name === 'llm-gateway' ? [] : [`DATABASE_URL=postgres://cpagent:cpagent-dev-only@localhost:5433/cpagent_${name.replace('-', '_')}`]),
+    ...(authMode === 'clerk'
+      ? [`AUTH_ISSUER=${clerk.issuer}`, `AUTH_JWKS_URI=${clerk.jwksUri}`]
+      : [`AUTH_ISSUER=${DEV_ISSUER}`, `AUTH_DEV_JWKS='${JSON.stringify({ keys: [publicJwk] })}'`]),
     `AUTH_AUTHORIZED_PARTIES=${DEV_ORIGIN}`,
-    `AUTH_DEV_JWKS='${JSON.stringify({ keys: [publicJwk] })}'`,
     `SERVICE_PRIVATE_KEY_B64=${keys[name]!.privateB64}`,
     `SERVICE_PUBLIC_KEYS_JSON='${JSON.stringify(callers)}'`,
     `SERVICE_URLS_JSON='${JSON.stringify(urls)}'`,
@@ -53,8 +72,10 @@ for (const name of SERVICE_NAMES) {
   if (name === 'identity') lines.push(`BOOTSTRAP_CODE=${bootstrapCode}`);
   if (name === 'vault') lines.push('VAULT_KEY_PROVIDER=local', `VAULT_LOCAL_MASTER_KEY_B64=${randomBytes(32).toString('base64')}`);
   if (name === 'consent') lines.push('PREPARER_NAME=Dev CPA', 'CONSENT_ALLOW_UNAPPROVED_TEXT=true');
+  if (name === 'llm-gateway') lines.push(...(cerebras ? ['LLM_PROVIDER=cerebras', `CEREBRAS_API_KEY=${cerebras}`] : ['LLM_PROVIDER=fake']));
   await writeFile(envPath(name), lines.join('\n') + '\n', { mode: 0o600 });
 }
 
 await writeFile(new URL('bootstrap-code.txt', DEV_DIR), bootstrapCode + '\n', { mode: 0o600 });
-console.log('Wrote services/*/.env and .dev/. The identity bootstrap code is in .dev/bootstrap-code.txt.');
+console.log(`Wrote services/*/.env and .dev/ (sign-in: ${authMode}, model: ${cerebras ? 'Cerebras' : 'fake, no key in .dev/cerebras.env'}).`);
+console.log('The identity bootstrap code is in .dev/bootstrap-code.txt.');

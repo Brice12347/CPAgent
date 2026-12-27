@@ -84,10 +84,19 @@ step('CPA reveals the SSN with a reason', revealed, 200);
 assert.equal(revealed.json.value, '123456789');
 step('client cannot reveal', await call('vault', 'POST', `/identifiers/${ssn.json.id}/reveal`, client, { reason: 'x'.repeat(5) }), 403);
 
+const started = await call('interview', 'POST', `/cases/${caseId}/interview/start`, client);
+step('client opens the interview (interview calls consent, case, vault, llm-gateway)', started, 200);
+assert.ok(started.json.messages.length >= 1, 'the agent did not greet the client');
+step('an SSN typed into the chat is refused', await call('interview', 'POST', `/cases/${caseId}/interview/messages`, client, { text: 'my ssn is 123-45-6789' }), 400);
+const replied = await call('interview', 'POST', `/cases/${caseId}/interview/messages`, client, { text: 'Hi, I am single and have one W-2.' });
+step('client answers and the agent replies', replied, 200);
+assert.ok(replied.json.messages.at(-1).role === 'agent', 'no agent reply');
+step('CPA reads the interview notes', await call('interview', 'GET', `/cases/${caseId}/interview/notes`, cpa), 200);
+
 const events = await call('audit', 'GET', `/events?caseId=${caseId}`, cpa);
 step('CPA reads the audit log for the case', events, 200);
 const actions = (events.json as Array<{ action: string }>).map((e) => e.action);
-for (const a of ['case.created', 'consent.signed', 'case.status_changed', 'vault.identifier_stored', 'case.fact_recorded', 'vault.identifier_revealed']) {
+for (const a of ['case.created', 'consent.signed', 'case.status_changed', 'vault.identifier_stored', 'case.fact_recorded', 'vault.identifier_revealed', 'llm.completion', 'interview.message_added']) {
   assert.ok(actions.includes(a), `audit log is missing ${a}`);
 }
 assert.ok(!JSON.stringify(events.json).includes('6789'), 'audit log contains identifier digits');

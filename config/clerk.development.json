@@ -1,0 +1,5 @@
+{
+  "_comment": "Public values for the Clerk development instance. Not secrets. The Clerk secret key never goes in the repository.",
+  "issuer": "https://hot-flounder-7635.clerk.accounts.dev",
+  "jwksUri": "https://hot-flounder-7635.clerk.accounts.dev/.well-known/jwks.json"
+}

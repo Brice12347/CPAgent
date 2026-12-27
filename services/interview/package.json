@@ -1,0 +1,16 @@
+{
+  "name": "@cpagent/interview",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cpagent/contracts": "*",
+    "@cpagent/service-kit": "*",
+    "fastify": "^5.12.10",
+    "zod": "^4.6.7"
+  }
+}

@@ -12,7 +12,7 @@ Phase 1 (foundation) is built: the identity, audit, case, vault and consent serv
   - The stack in `docs/PLAN.md` is approved: TypeScript, Next.js, Azure (U.S. regions), PostgreSQL.
   - One repository with separate services.
   - The client interview uses Cerebras Inference.
-  - Sign-in uses Clerk, with MFA required for every user. Clerk replaced Microsoft Entra External ID, which could not be set up on the user's accounts.
+  - Sign-in uses Clerk. MFA is deferred to after the MVP, but must be on before any real client data (see `docs/PLAN.md`, After the MVP). Clerk replaced Microsoft Entra External ID, which could not be set up on the user's accounts.
 - Do not add other languages, frameworks, AI providers or hosting without asking the user.
 
 ## Commands
@@ -22,8 +22,8 @@ Node 26 runs the TypeScript sources directly, so there is no build step. Tests n
 ```sh
 npm install
 npm run db:up                  # local Postgres on localhost:5433 (docker compose)
-npm run setup:dev              # one time: writes services/*/.env and .dev/
-npm run dev                    # run every service with restart on change (ports 4101-4105)
+npm run setup:dev              # one time: writes services/*/.env and .dev/ (--auth=clerk for the Clerk dev instance)
+npm run dev                    # run every service with restart on change (ports 4101-4107)
 node scripts/smoke.ts          # end-to-end flow against running services; needs a fresh database
 npm run typecheck              # tsc over the whole repository
 npm test                       # every package
@@ -35,6 +35,8 @@ Terraform has no local install here. Run it through Docker:
 ```sh
 docker run --rm -v "$PWD/infra/terraform:/tf" -w /tf hashicorp/terraform:latest validate
 ```
+
+The interview uses a fake model unless `.dev/cerebras.env` holds a line `CEREBRAS_API_KEY=...` (gitignored; rerun `npm run setup:dev -- --force` after adding it).
 
 Deployment steps are in `docs/setup/azure-deploy.md`. Clerk setup is in `docs/setup/clerk.md`.
 
@@ -49,7 +51,7 @@ Deployment steps are in `docs/setup/azure-deploy.md`. Clerk setup is in `docs/se
   - Tests replace the ports with stubs.
   - Each service has `src/app.ts` (`buildApp(deps)`, testable), `src/main.ts` (wires the real dependencies through `runService`), `src/store.ts` (SQL) and `migrations/*.sql`. Migrations run in name order and are never edited after they are applied; add a new one instead.
 - **Auth** (`service-kit/src/auth.ts`):
-  - Users send Clerk session tokens (`Authorization: Bearer`). A service verifies the token with Clerk's public key, checks the issuer, the requesting origin (`azp`) and the `mfa` claim, then asks the identity service to map `sub` to a user id, tenant and role (`client` or `cpa`).
+  - Users send Clerk session tokens (`Authorization: Bearer`). A service verifies the token with Clerk's public key, checks the issuer and the requesting origin (`azp`), checks the `mfa` claim when `AUTH_MFA_CLAIM` is set (off until MFA is turned on after the MVP), then asks the identity service to map `sub` to a user id, tenant and role (`client` or `cpa`).
   - Service-to-service calls send a 60-second Ed25519 token in `x-service-authorization`, signed with the calling service's own key. Each service accepts only the callers whose public keys it was given.
   - Routes declare access with `guard.user([...roles])`, `guard.service([...names])` or `guard.userOrService(...)`.
 - **Case access.** `assertCaseAccess`: a CPA may act on any case in their tenant, and a client only on their own. Other users get 404, not 403.
@@ -123,7 +125,7 @@ The system holds highly sensitive data: Social Security numbers, income and bank
 - All client data is stored and processed in the United States only (IRC Section 7216 location rules).
 - SSNs, ITINs, full bank account and routing numbers, and dates of birth never go into an AI model prompt. They live in a separate encrypted vault, and the model sees placeholders.
 - No real client data goes to Cerebras or any other vendor until the gating items in `docs/COMPLIANCE.md` are met. Use synthetic data in development and tests, never real client data.
-- Build to the full FTC Safeguards Rule: encryption in transit and at rest, MFA for every user (clients and CPAs), need-to-know access (each client sees only their own case), and audit logging of user activity.
+- Build to the full FTC Safeguards Rule: encryption in transit and at rest, MFA for every user, clients and CPAs (deferred until after the MVP, but required before any real client data), need-to-know access (each client sees only their own case), and audit logging of user activity.
 - Logs, error reports and analytics must not contain client tax data.
 - No client interview starts until a signed Section 7216 consent is recorded. The consent wording comes from counsel.
 

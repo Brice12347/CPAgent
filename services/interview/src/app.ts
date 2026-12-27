@@ -1,0 +1,152 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { interview, vault, type cases } from '@cpagent/contracts';
+import {
+  HttpError,
+  actorOf,
+  assertCaseAccess,
+  containsIdentifier,
+  createGuards,
+  createServer,
+  userPrincipal,
+  withTransaction,
+  type AuditPort,
+  type AuthDeps,
+  type UserPrincipal,
+} from '@cpagent/service-kit';
+import { runAgent, type AuditedWrite } from './agent.ts';
+import type { InterviewPorts } from './ports.ts';
+import type { Store } from './store.ts';
+
+export type InterviewDeps = AuthDeps & {
+  store: Store;
+  audit: AuditPort;
+  ports: InterviewPorts;
+  logLevel?: string | false;
+};
+
+const CaseParams = z.object({ caseId: z.uuid() });
+const IdentifierSaved = vault.PutIdentifierRequest.pick({ kind: true, subject: true });
+
+export function buildApp(deps: InterviewDeps): FastifyInstance {
+  const app = createServer({ logLevel: deps.logLevel ?? false });
+  const guard = createGuards(deps);
+  const { store, ports, audit } = deps;
+
+  /** A write and its audit event commit together, or not at all. */
+  const writeFor =
+    (c: cases.CaseAccess): AuditedWrite =>
+    (actor, action, metadata, fn) =>
+      withTransaction(store.pool, async (db) => {
+        const result = await fn(db);
+        await audit.record({ tenantId: c.tenantId, actor, action, subject: { type: 'case', id: c.id }, caseId: c.id, metadata });
+        return result;
+      });
+
+  const auditRead = (p: UserPrincipal, c: cases.CaseAccess, action: string) =>
+    audit.record({ tenantId: c.tenantId, actor: actorOf(p), action, subject: { type: 'case', id: c.id }, caseId: c.id });
+
+  async function loadCase(p: UserPrincipal, caseId: string) {
+    const c = await ports.getCase(caseId);
+    if (!c) throw new HttpError(404, 'case_not_found');
+    assertCaseAccess(p, c);
+    return c;
+  }
+
+  async function state(c: cases.CaseAccess): Promise<interview.InterviewState> {
+    const facts = Object.fromEntries((await ports.listFacts(c.id)).map((f) => [f.key, f.value]));
+    const identifiers = await ports.listIdentifiers(c.id);
+    const remaining = interview.remainingItems(facts, identifiers);
+    const stillMissing = (kind: string, subject: string) =>
+      !identifiers.some((i) => i.subject === subject && (i.kind === kind || (kind === 'ssn' && i.kind === 'itin') || (kind === 'itin' && i.kind === 'ssn')));
+    const actions: interview.UiAction[] = (await store.identifierRequests(c.id))
+      .filter((r) => stillMissing(r.kind, r.subject))
+      .map((r) => ({ type: 'secure_identifier', kind: vault.PutIdentifierRequest.shape.kind.parse(r.kind), subject: r.subject, label: r.label }));
+    if (c.status === 'submitted' || c.status === 'in_review' || c.status === 'closed') actions.push({ type: 'finished' });
+    return interview.InterviewState.parse({
+      caseId: c.id,
+      messages: await store.visibleMessages(c.id),
+      actions,
+      progress: { remaining: remaining.missingFacts.length, identifiersRemaining: remaining.missingIdentifiers.length },
+    });
+  }
+
+  /**
+   * Runs one agent turn under the case lock. The interview may run only while the case is
+   * interviewing and its Section 7216 consent is valid.
+   */
+  async function turn(p: UserPrincipal, caseId: string, clientText: string | null, eventText: string | null) {
+    const c = await loadCase(p, caseId);
+    if (p.role !== 'client') throw new HttpError(403, 'forbidden');
+    const release = await store.tryLock(caseId);
+    if (!release) throw new HttpError(409, 'turn_in_progress');
+    try {
+      const consent = await ports.consentStatus(caseId);
+      if (!consent.valid) throw new HttpError(409, 'consent_required');
+      let current = c;
+      if (current.status === 'open') {
+        await ports.setStatus(caseId, 'interviewing');
+        current = { ...current, status: 'interviewing' };
+      }
+      if (current.status !== 'interviewing') throw new HttpError(409, 'interview_closed');
+
+      const write = writeFor(current);
+      const text = clientText ?? eventText;
+      if (text !== null) {
+        await write(actorOf(p), 'interview.message_added', { role: 'user', visible: clientText !== null }, (db) =>
+          store.addMessage(db, { caseId, tenantId: c.tenantId, role: 'user', content: text, visible: clientText !== null }),
+        );
+      } else if ((await store.history(caseId)).length > 0) {
+        // Resuming: nothing new to say, so show the interview as it stands.
+        await auditRead(p, current, 'interview.viewed');
+        return state(current);
+      }
+      const { finished } = await runAgent({ store, ports, caseAccess: current, write });
+      return state(finished ? { ...current, status: 'submitted' } : current);
+    } finally {
+      await release();
+    }
+  }
+
+  /** Opens the interview, or returns it as it stands if it has started: this is also resume. */
+  app.post('/cases/:caseId/interview/start', { preHandler: guard.user(['client']) }, async (req) => {
+    return turn(userPrincipal(req), CaseParams.parse(req.params).caseId, null, null);
+  });
+
+  app.post('/cases/:caseId/interview/messages', { preHandler: guard.user(['client']) }, async (req) => {
+    const { text } = interview.SendMessageRequest.parse(req.body);
+    // Identifiers and dates of birth belong in the secure field, never in the chat.
+    if (containsIdentifier(text, { freeText: true })) {
+      throw new HttpError(
+        400,
+        'identifier_in_message',
+        'Please do not type SSNs, account numbers or full dates in the chat. Use the secure field for those, and write other dates like "April 15".',
+      );
+    }
+    return turn(userPrincipal(req), CaseParams.parse(req.params).caseId, text, null);
+  });
+
+  /** The client's screen calls this after saving an identifier in the vault's secure field. */
+  app.post('/cases/:caseId/interview/identifier-saved', { preHandler: guard.user(['client']) }, async (req) => {
+    const { kind, subject } = IdentifierSaved.parse(req.body);
+    const placeholder = `${kind}:${subject}`;
+    return turn(userPrincipal(req), CaseParams.parse(req.params).caseId, null, `(The client saved ${placeholder} in the secure field.)`);
+  });
+
+  app.get('/cases/:caseId/interview', { preHandler: guard.user(['client', 'cpa']) }, async (req) => {
+    const p = userPrincipal(req);
+    const c = await loadCase(p, CaseParams.parse(req.params).caseId);
+    await auditRead(p, c, 'interview.viewed');
+    return state(c);
+  });
+
+  /** Open questions, flags and missing documents: for the CPA only. */
+  app.get('/cases/:caseId/interview/notes', { preHandler: guard.user(['cpa']) }, async (req) => {
+    const p = userPrincipal(req);
+    const c = await loadCase(p, CaseParams.parse(req.params).caseId);
+    await auditRead(p, c, 'interview.notes_viewed');
+    return store.notes(c.id);
+  });
+
+  return app;
+}

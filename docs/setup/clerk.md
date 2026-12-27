@@ -19,7 +19,9 @@ Sign-in options:
 - Turn on **email address with password**.
 - Leave social logins off.
 
-## 2. Require MFA for everyone
+## 2. Require MFA for everyone (after the MVP)
+
+Deferred until after the MVP. Do this, and step 3, before any real client data enters the system.
 
 On the **Multi-factor** page:
 1. Turn on **Authenticator application (TOTP)**, plus **backup codes**.
@@ -31,7 +33,7 @@ On the **Multi-factor** page:
 This is free in a development instance but needs a paid plan in production. Check Clerk's pricing
 page.
 
-## 3. Add the MFA claim to session tokens
+## 3. Add the MFA claim to session tokens (after the MVP)
 
 The services also check MFA themselves, as a second line of defense. In the session token settings
 (**Sessions**, customize session token), add this claim:
@@ -40,8 +42,8 @@ The services also check MFA themselves, as a second line of defense. In the sess
 { "mfa": "{{user.two_factor_enabled}}" }
 ```
 
-Every service then rejects tokens where `mfa` is not `true` (the `AUTH_MFA_CLAIM` setting, which
-Terraform's `clerk_mfa_claim` sets to `mfa` by default). If sign-ins fail with `mfa_required`, this
+Then set `clerk_mfa_claim = "mfa"` in Terraform (it is off by default until then). Every service then
+rejects tokens where `mfa` is not `true` (the `AUTH_MFA_CLAIM` setting). If sign-ins fail with `mfa_required`, this
 claim is missing.
 
 ## 4. Who can sign up

@@ -47,9 +47,9 @@ variable "clerk_authorized_parties" {
 }
 
 variable "clerk_mfa_claim" {
-  description = "Session token claim that must be true, mapped to {{user.two_factor_enabled}} in Clerk. Empty turns the check off."
+  description = "Session token claim that must be true, mapped to {{user.two_factor_enabled}} in Clerk. Empty turns the check off. Off until MFA is turned on after the MVP; set to \"mfa\" then."
   type        = string
-  default     = "mfa"
+  default     = ""
 }
 
 variable "preparer_name" {

@@ -12,7 +12,7 @@ The first version is for **one CPA working alone**, not a firm.
 - Document upload and reading.
 - A filled IRS PDF of the 1040 and the detailed summary.
 - In-app messaging, plus the CPA's live view of an interview with the ability to step in.
-- Consent, MFA, the identifier vault and audit logging.
+- Consent, the identifier vault and audit logging. MFA is deferred to after the MVP (see below).
 
 **Not in the MVP:**
 - Firms, multiple CPAs and firm admin roles.
@@ -41,7 +41,7 @@ The data model keeps a tenant ID on every record, set to the single CPA for now,
 | File storage | Azure Blob Storage, private, encrypted with customer-managed keys | Uploaded documents and generated PDFs | None needed |
 | Secrets and keys | Azure Key Vault | Encryption keys for the identifier vault and storage, API keys | None needed |
 | Real time | Azure Web PubSub (WebSockets) | Live interview streaming, the CPA watching a session, in-app messaging | Self-hosted socket server |
-| Authentication | Clerk, with MFA required for every user. See "Identity provider" below | Microsoft Entra External ID was the first choice but could not be set up on the user's accounts | Auth0 |
+| Authentication | Clerk. MFA comes after the MVP. See "Identity provider" below | Microsoft Entra External ID was the first choice but could not be set up on the user's accounts | Auth0 |
 | Interview model | **Cerebras Inference** (fixed decision) | Fast responses keep the interview conversational | None |
 | Document reading | Azure AI Document Intelligence, U.S. tax models | Structured fields with confidence scores for each value | None needed |
 | PDF filling | `pdf-lib`, filling the IRS fillable PDFs for each tax year | Fills AcroForm fields directly | None needed |
@@ -55,7 +55,7 @@ Each module is a separate package and a separately deployed service. Names are w
 
 | Module | Job | Owns |
 |---|---|---|
-| `identity` | Wraps the identity provider. Manages users, the two MVP roles (client, CPA) and MFA enforcement. Firm roles come after the MVP | User records |
+| `identity` | Wraps the identity provider. Manages users and the two MVP roles (client, CPA). Firm roles come after the MVP | User records |
 | `consent` | Shows the counsel-approved Section 7216 consent, records the signature and date, gives the client a copy, and blocks the interview until consent exists | Versioned consent texts and signed consents |
 | `case` | The tax case for one client and one tax year: status, assigned CPA, and the list of **facts**, each with its source (an answer or a document) | Cases and facts |
 | `vault` | Stores SSNs and other identifiers, encrypted at the field level. Hands out placeholders, and reveals real values only to `forms` and to authorized CPAs | Encrypted identifiers |
@@ -70,7 +70,7 @@ Each module is a separate package and a separately deployed service. Names are w
 
 ### How an interview works
 
-1. The client signs in with MFA and signs the consent if they have not already.
+1. The client signs in (with MFA once it is turned on, after the MVP) and signs the consent if they have not already.
 2. `interview` loads the case and sends the conversation to Cerebras through `llm-gateway`. Identifiers in it have already been replaced with placeholders.
 3. The model replies with a question for the client, or with tool calls such as `record_fact`, `request_document` or `flag_open_question`. `case` validates each fact against a schema before saving it.
 4. Sensitive identifiers are never typed into the chat. The interface shows a secure form field that writes straight to `vault`.
@@ -139,7 +139,7 @@ One repository with separately built and deployed services. This is a monorepo, 
    - The CPA is the Qualified Individual. Write the WISP from IRS Publication 5708.
 1. **Foundation:**
    - Repository layout, CI, and the Azure environment through Terraform in a U.S. region.
-   - `identity` with MFA, plus `audit`, `case`, `vault` and `consent`.
+   - `identity`, `audit`, `case`, `vault` and `consent`.
 2. **Interview:**
    - `interview` and `llm-gateway` on Cerebras, with pause and resume and the evaluation suite.
    - Scope: a return with W-2 wages, interest, dividends and the standard deduction.
@@ -155,6 +155,11 @@ One repository with separately built and deployed services. This is a monorepo, 
 ## After the MVP
 
 In no fixed order:
+- **MFA for every user** (deferred by the user on 2026-12-26). The code already supports it; turning it on is configuration:
+  - Clerk steps 2 and 3 in `docs/setup/clerk.md`: turn on "Require multi-factor authentication" and add the `mfa` session claim.
+  - Set `clerk_mfa_claim = "mfa"` in Terraform, so the services enforce it too.
+  - It needs a paid Clerk plan in production.
+  - **This must be done before any real client data enters the system, even if the MVP is not finished.** The FTC Safeguards Rule requires MFA for anyone who can reach customer information (see `docs/COMPLIANCE.md`).
 - **Wider 1040 coverage:** Schedules 1, C, D, E and SE, credits, and itemized deductions, each added with evaluation profiles.
 - **Tax software exports:** one vendor at a time, once a partner program or import format is confirmed.
 - **Firms:** multiple CPAs, firm admins and firm-level settings.

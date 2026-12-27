@@ -22,7 +22,8 @@ export const baseConfigSchema = z.object({
   HOST: z.string().default('0.0.0.0'),
   PORT: z.coerce.number().int().min(1).max(65535),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
-  DATABASE_URL: z.string().min(1),
+  /** Required unless the service has no database (runService database: false). */
+  DATABASE_URL: z.string().min(1).optional(),
   RUN_MIGRATIONS_ON_START: booleanString.default(true),
 
   /** User sign-in tokens from Clerk. The issuer is the Clerk Frontend API URL. */
