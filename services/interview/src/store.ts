@@ -7,6 +7,7 @@ type MessageRow = {
   content: string | null;
   tool_calls: llm.ToolCall[] | null;
   tool_call_id: string | null;
+  reasoning: string | null;
   visible: boolean;
   created_at: Date;
 };
@@ -36,12 +37,13 @@ export function createStore(pool: Pool) {
       content: string | null;
       toolCalls?: llm.ToolCall[];
       toolCallId?: string;
+      reasoning?: string | null;
       visible: boolean;
     }) {
       const { rows } = await db.query<{ id: string }>(
-        `INSERT INTO interview_messages (case_id, tenant_id, role, content, tool_calls, tool_call_id, visible)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-        [m.caseId, m.tenantId, m.role, m.content, m.toolCalls ? JSON.stringify(m.toolCalls) : null, m.toolCallId ?? null, m.visible],
+        `INSERT INTO interview_messages (case_id, tenant_id, role, content, tool_calls, tool_call_id, reasoning, visible)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+        [m.caseId, m.tenantId, m.role, m.content, m.toolCalls ? JSON.stringify(m.toolCalls) : null, m.toolCallId ?? null, m.reasoning ?? null, m.visible],
       );
       return rows[0]!.id;
     },

@@ -23,6 +23,7 @@ export function redactMessages(messages: llm.LlmMessage[]): { messages: llm.LlmM
         return {
           role: 'assistant',
           content: m.content === null ? null : clean(m.content),
+          ...(m.reasoning !== undefined ? { reasoning: clean(m.reasoning) } : {}),
           ...(m.tool_calls ? { tool_calls: m.tool_calls.map((t) => ({ ...t, function: { ...t.function, arguments: clean(t.function.arguments) } })) } : {}),
         };
       case 'tool':
@@ -56,6 +57,7 @@ export function buildApp(deps: GatewayDeps): FastifyInstance {
     }
     // The model never saw identifiers, but scrub its output in case it invents one.
     const content = completion.content === null ? null : redactIdentifiers(completion.content, { freeText: true }).text;
+    const reasoning = completion.reasoning === null ? null : redactIdentifiers(completion.reasoning, { freeText: true }).text;
 
     await deps.audit.record({
       tenantId: body.tenantId,
@@ -74,7 +76,7 @@ export function buildApp(deps: GatewayDeps): FastifyInstance {
     });
 
     return llm.ChatResponse.parse({
-      message: { content, tool_calls: completion.toolCalls },
+      message: { content, tool_calls: completion.toolCalls, reasoning },
       model: completion.model,
       usage: completion.usage,
       redactions: count,

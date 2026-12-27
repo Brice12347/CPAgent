@@ -28,7 +28,7 @@ let identifiers: vault.IdentifierSummary[] = [];
 let consentStatus: consent.ConsentStatus = { valid: true, consentId: randomUUID(), expiresAt: null, reason: 'valid' };
 const chats: llm.ChatRequest[] = [];
 /** Each model call takes the next scripted reply. */
-let script: Array<{ content?: string; calls?: Array<[string, Record<string, unknown>]> }> = [];
+let script: Array<{ content?: string; reasoning?: string; calls?: Array<[string, Record<string, unknown>]> }> = [];
 
 const ports: InterviewPorts = {
   getCase: async (id) => (id === CASE ? { ...kase } : null),
@@ -63,6 +63,7 @@ const ports: InterviewPorts = {
       message: {
         content: next.content ?? null,
         tool_calls: (next.calls ?? []).map(([name, args]) => ({ id: randomUUID(), type: 'function' as const, function: { name, arguments: JSON.stringify(args) } })),
+        reasoning: next.reasoning ?? null,
       },
       model: 'test',
       usage: { promptTokens: 1, completionTokens: 1 },
@@ -102,6 +103,8 @@ describe('interview', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().messages).toEqual([expect.objectContaining({ role: 'agent', text: 'Hi! I will ask about your 2026 taxes.' })]);
     expect(kase.status).toBe('interviewing');
+    // Nothing has been said yet, so the opening call offers no tools.
+    expect(chats.at(-1)!.tools).toEqual([]);
     // Calling start again resumes without another model call.
     const before = chats.length;
     expect((await post('/start')).json().messages).toHaveLength(1);
@@ -116,6 +119,33 @@ describe('interview', () => {
     expect(res.json().messages.at(-1).text).toBe('Got it. What is your first name?');
     // The second model call saw the tool result.
     expect(JSON.stringify(chats.at(-1)!.messages)).toContain('Recorded filing.status');
+  });
+
+  it('passes reasoning back within the turn only', async () => {
+    script = [{ reasoning: 'thinking about step one', calls: [['flag_for_cpa', { note: 'check this', fact_key: '' }]] }, { content: 'Next question?' }];
+    await post('/messages', { text: 'something unusual' });
+    const sent = chats.at(-1)!.messages;
+    expect(sent.some((m) => m.role === 'assistant' && m.reasoning === 'thinking about step one')).toBe(true);
+    script = [{ content: 'And then?' }];
+    await post('/messages', { text: 'ok' });
+    expect(JSON.stringify(chats.at(-1)!.messages)).not.toContain('thinking about step one');
+  });
+
+  it('never shows the client a garbled reply', async () => {
+    script = [
+      { content: 'We need to call finish_interview now.{"kind":"ssn"}' },
+      { content: 'Okay … … … ... done' },
+      { content: 'What city do you live in?' },
+    ];
+    const res = await post('/messages', { text: 'my street is 1 Main St' });
+    const texts = res.json().messages.map((m: { text: string }) => m.text);
+    expect(texts.at(-1)).toBe('What city do you live in?');
+    expect(texts.join(' ')).not.toMatch(/finish_interview|…/);
+    // Text that comes with tool calls is dropped if garbled, and the calls still run.
+    script = [{ content: 'The user said Springfield.We should record.', calls: [['flag_for_cpa', { note: 'garbled test', fact_key: '' }]] }, { content: 'Thanks. What is your ZIP code?' }];
+    const res2 = await post('/messages', { text: 'Springfield' });
+    expect(res2.json().messages.at(-1).text).toBe('Thanks. What is your ZIP code?');
+    expect(res2.json().messages.map((m: { text: string }) => m.text).join(' ')).not.toContain('The user said');
   });
 
   it('rejects bad values and unknown keys without recording them', async () => {
@@ -179,7 +209,7 @@ describe('interview', () => {
     script = [{ calls: [['flag_open_question', { question: 'Client sold some stock; out of scope.', fact_key: 'income.other_any' }]] }, { content: 'Noted.' }];
     await post('/messages', { text: 'I also sold some stock' });
     const asCpa = await app.inject({ url: `/cases/${CASE}/interview/notes`, headers: await auth.asUser('cpa') });
-    expect(asCpa.json()).toEqual([expect.objectContaining({ kind: 'open_question', factKey: 'income.other_any' })]);
+    expect(asCpa.json()).toContainEqual(expect.objectContaining({ kind: 'open_question', factKey: 'income.other_any' }));
     const asClient = await app.inject({ url: `/cases/${CASE}/interview/notes`, headers: await auth.asUser('client') });
     expect(asClient.statusCode).toBe(403);
   });
@@ -250,7 +280,7 @@ describe('interview', () => {
 
 describe('toLlmMessages', () => {
   const row = (role: 'user' | 'assistant' | 'tool', extra: object = {}) => ({
-    id: randomUUID(), role, content: 'x', tool_calls: null, tool_call_id: null, visible: true, created_at: new Date(), ...extra,
+    id: randomUUID(), role, content: 'x', tool_calls: null, tool_call_id: null, reasoning: null, visible: true, created_at: new Date(), ...extra,
   });
   const call = (id: string) => ({ id, type: 'function' as const, function: { name: 'record_fact', arguments: '{}' } });
 

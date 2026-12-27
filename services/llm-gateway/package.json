@@ -13,5 +13,9 @@
     "fastify": "^5.12.10",
     "zod": "^4.6.7",
     "@cerebras/cerebras_cloud_sdk": "^1.92.0"
+  },
+  "exports": {
+    "./app": "./src/app.ts",
+    "./provider": "./src/provider.ts"
   }
 }

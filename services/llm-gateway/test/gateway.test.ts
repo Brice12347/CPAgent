@@ -17,7 +17,7 @@ const provider: LlmProvider = {
   async complete({ messages }) {
     seen = messages;
     if (fail) throw new Error('down');
-    return { content: reply, toolCalls: [], model: 'test-model', usage: { promptTokens: 10, completionTokens: 2 } };
+    return { content: reply, reasoning: null, toolCalls: [], model: 'test-model', usage: { promptTokens: 10, completionTokens: 2 } };
   },
 };
 

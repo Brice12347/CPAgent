@@ -12,5 +12,12 @@
     "@cpagent/service-kit": "*",
     "fastify": "^5.12.10",
     "zod": "^4.6.7"
+  },
+  "exports": {
+    "./app": "./src/app.ts",
+    "./ports": "./src/ports.ts",
+    "./store": "./src/store.ts",
+    "./package.json": "./package.json",
+    "./quality": "./src/quality.ts"
   }
 }

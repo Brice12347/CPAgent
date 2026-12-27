@@ -16,6 +16,8 @@ export const LlmMessage = z.discriminatedUnion('role', [
     role: z.literal('assistant'),
     content: z.string().max(20_000).nullable(),
     tool_calls: z.array(ToolCall).max(20).optional(),
+    /** The model's own reasoning from a tool-call step, passed back within the same client turn. */
+    reasoning: z.string().max(50_000).optional(),
   }),
   z.object({ role: z.literal('tool'), tool_call_id: z.string().min(1).max(200), content: z.string().max(20_000) }),
 ]);
@@ -46,6 +48,7 @@ export const ChatResponse = z.object({
   message: z.object({
     content: z.string().nullable(),
     tool_calls: z.array(ToolCall).default([]),
+    reasoning: z.string().nullable().default(null),
   }),
   model: z.string(),
   usage: z.object({ promptTokens: z.number(), completionTokens: z.number() }),

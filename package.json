@@ -16,7 +16,8 @@
     "dev": "node scripts/dev.ts",
     "dev:token": "node scripts/dev-token.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "eval": "node packages/eval/src/run.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

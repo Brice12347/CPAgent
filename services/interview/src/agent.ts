@@ -1,11 +1,15 @@
 import { interview, type Actor, type IdentifierKind, type cases, type llm } from '@cpagent/contracts';
 import { containsIdentifier, type Queryable } from '@cpagent/service-kit';
 import type { InterviewPorts } from './ports.ts';
+import { looksGarbled } from './quality.ts';
 import { TOOLS, systemPrompt } from './prompt.ts';
 import type { Store } from './store.ts';
 
 /** How many model calls one client message may trigger, so a confused model cannot loop forever. */
 const MAX_STEPS = 8;
+/** How many times a garbled reply is asked for again before the client gets a fallback. */
+const MAX_GARBLED = 2;
+const FALLBACK = 'Sorry, something went wrong on my side. Could you repeat your last answer?';
 
 export const AGENT: Actor = { type: 'service', id: 'interview' };
 
@@ -143,13 +147,19 @@ async function executeTool(ctx: TurnContext, call: llm.ToolCall): Promise<ToolOu
  */
 export function toLlmMessages(rows: Awaited<ReturnType<Store['history']>>): llm.LlmMessage[] {
   const start = rows.findIndex((r) => r.role === 'user');
+  // Reasoning is passed back only for steps since the latest client message, as gpt-oss expects.
+  let lastUser = -1;
+  rows.forEach((r, i) => {
+    if (r.role === 'user') lastUser = i;
+  });
   const out: llm.LlmMessage[] = [];
   let pending: string[] = [];
   const closePending = () => {
     for (const id of pending) out.push({ role: 'tool', tool_call_id: id, content: 'Error: no result was recorded for this call.' });
     pending = [];
   };
-  for (const r of start === -1 ? [] : rows.slice(start)) {
+  for (const [i, r] of rows.entries()) {
+    if (start === -1 || i < start) continue;
     if (r.role === 'tool') {
       const i = r.tool_call_id ? pending.indexOf(r.tool_call_id) : -1;
       if (i === -1) continue;
@@ -160,7 +170,12 @@ export function toLlmMessages(rows: Awaited<ReturnType<Store['history']>>): llm.
     closePending();
     if (r.role === 'assistant') {
       const calls = r.tool_calls ?? [];
-      out.push({ role: 'assistant', content: r.content, ...(calls.length ? { tool_calls: calls } : {}) });
+      out.push({
+        role: 'assistant',
+        content: r.content,
+        ...(calls.length ? { tool_calls: calls } : {}),
+        ...(i > lastUser && r.reasoning ? { reasoning: r.reasoning } : {}),
+      });
       pending = calls.map((c) => c.id);
     } else {
       out.push({ role: 'user', content: r.content ?? '' });
@@ -177,20 +192,40 @@ export function toLlmMessages(rows: Awaited<ReturnType<Store['history']>>): llm.
 export async function runAgent(ctx: TurnContext): Promise<{ finished: boolean }> {
   const { store, ports, caseAccess, write } = ctx;
   const base = { caseId: caseAccess.id, tenantId: caseAccess.tenantId };
+  let garbled = 0;
   for (let step = 0; step < MAX_STEPS; step++) {
     const facts = factMap(await ports.listFacts(caseAccess.id));
     const remaining = interview.remainingItems(facts, await ports.listIdentifiers(caseAccess.id));
-    const system = systemPrompt({ taxYear: caseAccess.taxYear, facts, remaining, notes: await store.notes(caseAccess.id) });
-    const history = toLlmMessages(await store.history(caseAccess.id));
+    const rows = await store.history(caseAccess.id);
+    const greeted = rows.some((r) => r.role === 'assistant' && r.content);
+    const system = systemPrompt({ taxYear: caseAccess.taxYear, facts, remaining, notes: await store.notes(caseAccess.id), greeted });
+    const history = toLlmMessages(rows);
+    // Before the client has said anything there is nothing to record, so the model gets no tools.
+    const clientHasSpoken = rows.some((r) => r.role === 'user');
     const messages: llm.LlmMessage[] = [{ role: 'system', content: system }, ...history];
     if (history.length === 0) messages.push({ role: 'user', content: '(The client has opened the interview.)' });
 
-    const res = await ports.chat({ ...base, purpose: 'interview.turn', messages, tools: TOOLS });
+    const res = await ports.chat({ ...base, purpose: 'interview.turn', messages, tools: clientHasSpoken ? TOOLS : [] });
     const calls = res.message.tool_calls;
-    await write(AGENT, 'interview.message_added', { role: 'assistant', toolCalls: calls.length }, (db) =>
-      store.addMessage(db, { ...base, role: 'assistant', content: res.message.content, toolCalls: calls, visible: true }),
+    let content = res.message.content?.trim() || null;
+    if (content && looksGarbled(content)) {
+      garbled++;
+      if (calls.length > 0) {
+        // Keep the tool calls; the model writes a fresh reply after their results.
+        content = null;
+      } else if (garbled <= MAX_GARBLED) {
+        continue;
+      } else {
+        content = FALLBACK;
+      }
+    }
+    await write(AGENT, 'interview.message_added', { role: 'assistant', toolCalls: calls.length, garbled }, (db) =>
+      store.addMessage(db, { ...base, role: 'assistant', content, toolCalls: calls, reasoning: calls.length > 0 ? res.message.reasoning : null, visible: true }),
     );
-    if (calls.length === 0) return { finished: false };
+    if (calls.length === 0) {
+      if (content === null) continue;
+      return { finished: false };
+    }
 
     let finished = false;
     for (const call of calls) {
