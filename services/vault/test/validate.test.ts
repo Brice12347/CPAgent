@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { validateIdentifier } from '../src/validate.ts';
+
+describe('validateIdentifier', () => {
+  it('normalizes and masks a valid SSN', () => {
+    expect(validateIdentifier('ssn', '123-45-6789')).toEqual({ ok: true, value: '123456789', masked: '***-**-6789' });
+  });
+
+  it.each(['000-12-3456', '666-12-3456', '912-34-5678', '123-00-4567', '123-45-0000', '12345678'])('rejects SSN %s', (v) => {
+    expect(validateIdentifier('ssn', v).ok).toBe(false);
+  });
+
+  it('accepts ITINs only in the IRS ranges', () => {
+    expect(validateIdentifier('itin', '912-70-1234').ok).toBe(true);
+    expect(validateIdentifier('itin', '912-89-1234').ok).toBe(false);
+    expect(validateIdentifier('itin', '812-70-1234').ok).toBe(false);
+  });
+
+  it('checks the routing number checksum', () => {
+    expect(validateIdentifier('bank_routing', '021000021').ok).toBe(true);
+    expect(validateIdentifier('bank_routing', '021000022').ok).toBe(false);
+  });
+
+  it('validates account numbers and dates of birth', () => {
+    expect(validateIdentifier('bank_account', '000123456789')).toMatchObject({ ok: true, masked: '****6789' });
+    expect(validateIdentifier('bank_account', '12').ok).toBe(false);
+    expect(validateIdentifier('date_of_birth', '1980-02-29')).toMatchObject({ ok: true, masked: '****-**-**' });
+    expect(validateIdentifier('date_of_birth', '1981-02-29').ok).toBe(false);
+    expect(validateIdentifier('date_of_birth', '2999-01-01').ok).toBe(false);
+  });
+});

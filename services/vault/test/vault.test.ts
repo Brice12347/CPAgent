@@ -1,0 +1,109 @@
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { cases } from '@cpagent/contracts';
+import { createTestAuth, createTestDatabase, memoryAudit } from '@cpagent/service-kit/testing';
+import { buildApp } from '../src/app.ts';
+import { localKeyWrapper } from '../src/crypto.ts';
+import { createStore } from '../src/store.ts';
+
+const TENANT = '00000000-0000-4000-8000-0000000000aa';
+const CPA = '00000000-0000-4000-8000-000000000001';
+const CLIENT = '00000000-0000-4000-8000-000000000002';
+const OTHER_CLIENT = '00000000-0000-4000-8000-000000000003';
+const CASE = '00000000-0000-4000-8000-0000000000c1';
+
+let db: Awaited<ReturnType<typeof createTestDatabase>>;
+let auth: Awaited<ReturnType<typeof createTestAuth>>;
+let audit: ReturnType<typeof memoryAudit>;
+let app: ReturnType<typeof buildApp>;
+let caseAccess: cases.CaseAccess;
+
+beforeAll(async () => {
+  db = await createTestDatabase(fileURLToPath(new URL('../migrations', import.meta.url)));
+  auth = await createTestAuth('vault');
+  auth.addUser('cpa', { userId: CPA, tenantId: TENANT, role: 'cpa' });
+  auth.addUser('client', { userId: CLIENT, tenantId: TENANT, role: 'client' });
+  auth.addUser('other-client', { userId: OTHER_CLIENT, tenantId: TENANT, role: 'client' });
+  audit = memoryAudit();
+  caseAccess = { id: CASE, tenantId: TENANT, clientUserId: CLIENT, taxYear: 2026, status: 'interviewing' };
+  app = buildApp({
+    store: createStore(db.pool),
+    audit,
+    keys: localKeyWrapper(randomBytes(32)),
+    ports: { getCase: async (id) => (id === CASE ? caseAccess : null) },
+    ...auth.deps,
+  });
+});
+
+afterAll(async () => {
+  await app.close();
+  await db.drop();
+});
+
+const put = async (as: string, payload: object) =>
+  app.inject({ method: 'PUT', url: `/cases/${CASE}/identifiers`, headers: await auth.asUser(as), payload });
+
+describe('vault service', () => {
+  let ssnId: string;
+
+  it('stores an SSN encrypted and returns only the placeholder and masked form', async () => {
+    const res = await put('client', { kind: 'ssn', subject: 'taxpayer', value: '123-45-6789' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ placeholder: '[SSN:taxpayer]', masked: '***-**-6789' });
+    expect(res.body).not.toContain('123456789');
+    ssnId = res.json().id;
+
+    const raw = await db.pool.query('SELECT ciphertext::text AS c FROM identifiers');
+    expect(JSON.stringify(raw.rows)).not.toContain('123456789');
+    expect(JSON.stringify(audit.events)).not.toContain('6789');
+  });
+
+  it('rejects invalid values and other clients', async () => {
+    expect((await put('client', { kind: 'ssn', subject: 'taxpayer', value: '000-00-0000' })).statusCode).toBe(400);
+    expect((await put('other-client', { kind: 'ssn', subject: 'taxpayer', value: '123-45-6789' })).statusCode).toBe(404);
+  });
+
+  it('does not let clients reveal values', async () => {
+    const res = await app.inject({ method: 'POST', url: `/identifiers/${ssnId}/reveal`, headers: await auth.asUser('client'), payload: { reason: 'curious' } });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('lets the CPA reveal with a reason, and audits it', async () => {
+    const res = await app.inject({ method: 'POST', url: `/identifiers/${ssnId}/reveal`, headers: await auth.asUser('cpa'), payload: { reason: 'Review before filing' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().value).toBe('123456789');
+    expect(audit.events.at(-1)).toMatchObject({ action: 'vault.identifier_revealed', metadata: { reason: 'Review before filing' } });
+  });
+
+  it('does not reveal anything when the audit log cannot be written', async () => {
+    audit.failNext = true;
+    const res = await app.inject({ method: 'POST', url: `/identifiers/${ssnId}/reveal`, headers: await auth.asService('forms'), payload: { reason: 'Fill Form 1040' } });
+    expect(res.statusCode).toBe(500);
+    expect(res.body).not.toContain('123456789');
+  });
+
+  it('replaces a value, keeping one active value per subject', async () => {
+    const res = await put('client', { kind: 'ssn', subject: 'taxpayer', value: '123-45-6780' });
+    expect(res.statusCode).toBe(200);
+    const list = await app.inject({ url: `/cases/${CASE}/identifiers`, headers: await auth.asService('interview') });
+    expect(list.json()).toHaveLength(1);
+    expect(list.json()[0].masked).toBe('***-**-6780');
+    const old = await app.inject({ method: 'POST', url: `/identifiers/${ssnId}/reveal`, headers: await auth.asUser('cpa'), payload: { reason: 'check' } });
+    expect(old.statusCode).toBe(404);
+  });
+
+  it('fails to decrypt a ciphertext moved to another row', async () => {
+    await put('client', { kind: 'bank_account', subject: 'refund', value: '000123456789' });
+    const rows = (await db.pool.query(`SELECT id, kind FROM identifiers WHERE status = 'active' ORDER BY kind`)).rows;
+    const [account, ssn] = rows as [{ id: string }, { id: string }];
+    // Copy the account ciphertext and keys onto the SSN row.
+    await db.pool.query(
+      `UPDATE identifiers t SET ciphertext = s.ciphertext, iv = s.iv, auth_tag = s.auth_tag, wrapped_key = s.wrapped_key
+       FROM identifiers s WHERE s.id = $1 AND t.id = $2`,
+      [account.id, ssn.id],
+    );
+    const res = await app.inject({ method: 'POST', url: `/identifiers/${ssn.id}/reveal`, headers: await auth.asUser('cpa'), payload: { reason: 'check' } });
+    expect(res.statusCode).toBe(500);
+  });
+});

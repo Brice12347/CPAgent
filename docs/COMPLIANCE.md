@@ -145,6 +145,8 @@ Until then, use synthetic data only.
 3. What is the exact Form 1040-series consent wording required (Rev. Proc. 2013-14 or its successor)?
 4. What contract terms are needed with CPA firms (service agreement, confidentiality agreement, Safeguards Rule terms) and with each vendor?
 5. What retention and deletion policy satisfies the Safeguards Rule's two-year disposal rule and the firms' own retention duties?
+6. Is a typed-name electronic signature (with the date, IP address and the exact text version recorded) enough for a Section 7216 consent?
+7. For a married-filing-jointly return, must each spouse sign their own consent?
 
 ## Sources
 

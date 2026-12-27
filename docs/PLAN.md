@@ -1,6 +1,6 @@
 # Tech stack plan
 
-Status: **approved by the user on 2026-12-26**, including Microsoft Entra External ID as the identity provider. Compliance reasons behind the choices are in [COMPLIANCE.md](COMPLIANCE.md).
+Status: **approved by the user on 2026-12-26**, including Microsoft Entra External ID as the identity provider. **Phase 1 is built** (see "Phase 1 as built" below). Compliance reasons behind the choices are in [COMPLIANCE.md](COMPLIANCE.md).
 
 ## MVP scope
 
@@ -162,6 +162,44 @@ In no fixed order:
 - **Before a wider launch:** penetration test and SOC 2 Type II audit preparation. CPA firms will ask for these.
 
 The first filing season in view is tax year 2026 (returns filed in 2027). The tax engine and the IRS PDF templates are versioned by tax year from day one.
+
+## Phase 1 as built
+
+**Libraries chosen within the approved stack:**
+- npm workspaces
+- Fastify 5 for the services
+- zod 4 for every request and response schema
+- `pg` with plain SQL migrations
+- `jose` for tokens
+- Vitest
+- Node 26 running TypeScript directly, with no build step
+
+**Built:**
+- **`identity`:** the CPA bootstraps the practice with a one-time code, invites clients by code, and resolves sign-in tokens to accounts.
+- **`audit`:** append-only and hash-chained, with chain verification.
+- **`case`:**
+  - Cases and their status rules. Starting the interview requires a valid consent.
+  - Facts with their sources. Corrections supersede old facts and never overwrite them.
+  - Identifier-like values are rejected.
+- **`vault`:** envelope encryption with Azure Key Vault. Clients cannot reveal values. The CPA and `forms` can, with a reason, and every reveal is audited.
+- **`consent`:**
+  - Versioned wording and a typed signature.
+  - A copy for the client at signing, a one-year default term, and revocation.
+  - A new wording version requires a new signature.
+  - Wording not approved by counsel is never valid outside development.
+
+**Tooling:**
+- Terraform for Azure: private network, Postgres with one database and role per service, Key Vault with an HSM-backed master key and per-secret access, and internal-only Container Apps.
+- CI: tests, image builds, Terraform validation and secret scanning.
+- Local development scripts and an end-to-end smoke test.
+
+**Not done in Phase 1:**
+- Nothing is deployed to Azure. That needs your subscription.
+- The Entra tenant has not been created. Setting it up is a manual step: `docs/setup/entra-external-id.md`.
+
+**Later improvements noted:**
+- Move service-to-service tokens to Azure managed identities.
+- Add the document storage account in Phase 3.
 
 ## Identity provider
 

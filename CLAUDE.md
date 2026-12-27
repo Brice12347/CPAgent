@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-There is no code yet. Add build, test and run commands to this file once they exist.
+Phase 1 (foundation) is built: the identity, audit, case, vault and consent services, the shared packages, Terraform for Azure, and CI. It has not been deployed to Azure yet. See the phases in `docs/PLAN.md`.
 
 - `docs/PLAN.md` holds the tech stack, the modules, the MVP scope and the phases.
 - `docs/COMPLIANCE.md` holds the compliance research and the open questions for counsel.
@@ -14,6 +14,57 @@ There is no code yet. Add build, test and run commands to this file once they ex
   - The client interview uses Cerebras Inference.
   - Sign-in uses Microsoft Entra External ID, with MFA required for every user.
 - Do not add other languages, frameworks, AI providers or hosting without asking the user.
+
+## Commands
+
+Node 26 runs the TypeScript sources directly, so there is no build step. Tests need the local Postgres running.
+
+```sh
+npm install
+npm run db:up                  # local Postgres on localhost:5433 (docker compose)
+npm run setup:dev              # one time: writes services/*/.env and .dev/
+npm run dev                    # run every service with restart on change (ports 4101-4105)
+node scripts/smoke.ts          # end-to-end flow against running services; needs a fresh database
+npm run typecheck              # tsc over the whole repository
+npm test                       # every package
+cd services/case && npx vitest run test/case.test.ts -t "facts"   # one file or test
+```
+
+Terraform has no local install here. Run it through Docker:
+
+```sh
+docker run --rm -v "$PWD/infra/terraform:/tf" -w /tf hashicorp/terraform:latest validate
+```
+
+Deployment steps are in `docs/setup/azure-deploy.md`. Entra setup is in `docs/setup/entra-external-id.md`.
+
+## Architecture
+
+- **Layout.** npm workspaces:
+  - `packages/contracts`: zod schemas for every service's requests and responses.
+  - `packages/service-kit`: shared server code.
+  - `services/<name>`: one deployable service each, with its own Postgres database.
+- **Services never share tables.** They call each other over HTTP:
+  - Each service defines what it needs from others in `src/ports.ts`, as an interface with an HTTP implementation.
+  - Tests replace the ports with stubs.
+  - Each service has `src/app.ts` (`buildApp(deps)`, testable), `src/main.ts` (wires the real dependencies through `runService`), `src/store.ts` (SQL) and `migrations/*.sql`. Migrations run in name order and are never edited after they are applied; add a new one instead.
+- **Auth** (`service-kit/src/auth.ts`):
+  - Users send Entra access tokens (`Authorization: Bearer`). A service verifies the token, then asks the identity service to map the token's `oid` to a user id, tenant and role (`client` or `cpa`).
+  - Service-to-service calls send a 60-second Ed25519 token in `x-service-authorization`, signed with the calling service's own key. Each service accepts only the callers whose public keys it was given.
+  - Routes declare access with `guard.user([...roles])`, `guard.service([...names])` or `guard.userOrService(...)`.
+- **Case access.** `assertCaseAccess`: a CPA may act on any case in their tenant, and a client only on their own. Other users get 404, not 403.
+- **Audit.** Every user read and every write is recorded through `AuditPort`:
+  - Writes call `audit.record` inside the database transaction, so a failed audit rolls the write back.
+  - A vault reveal is audited before the value is returned.
+  - Audit metadata holds ids, keys and statuses, never values.
+  - The audit service's table is append-only (database triggers) and hash-chained.
+- **Identifiers.** `findIdentifiers` (`service-kit/src/sensitive.ts`) rejects anything that looks like an SSN, ITIN or bank number. It applies to facts and audit metadata, and the llm-gateway will use it too.
+  - Real values go only to the vault service. It encrypts each one with its own data key, wrapped by a Key Vault key (a local key in development).
+  - Everywhere else uses placeholders such as `[SSN:taxpayer]`.
+- **TypeScript rules** (required by Node type stripping, enforced by `erasableSyntaxOnly`):
+  - No enums, namespaces or constructor parameter properties.
+  - Import local files with the `.ts` extension.
+  - Use `import type` for type-only imports.
 
 ## What CPAgent is
 

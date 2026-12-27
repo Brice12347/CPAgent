@@ -1,0 +1,9 @@
+subscription_id   = "00000000-0000-0000-0000-000000000000"
+environment       = "dev"
+location          = "eastus2"
+operator_ip_cidrs = ["203.0.113.10/32"]
+entra_issuer      = "https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0"
+entra_audience    = "<api-client-id>"
+entra_jwks_uri    = "https://<tenant-id>.ciamlogin.com/<tenant-id>/discovery/v2.0/keys"
+preparer_name     = "<CPA name>, CPA"
+deploy_apps       = false

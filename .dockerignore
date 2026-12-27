@@ -1,0 +1,10 @@
+**/node_modules
+**/.env
+**/.env.*
+.dev
+.git
+.github
+docs
+infra
+**/test
+coverage
