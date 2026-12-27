@@ -137,3 +137,15 @@ The system holds highly sensitive data: Social Security numbers, income and bank
   - Run the review after writing the code and before calling the work done.
   - Fix the bugs it confirms, then run `npm run typecheck` and `npm test` again.
   - Tell the user what the review found and what was fixed. If a finding was left unfixed, say so and why.
+
+## Git and GitHub
+
+- **Claude does not merge code.** No merging of branches or pull requests, locally or on GitHub. The user merges.
+- **Claude does not post to GitHub.** That means no:
+  - pushing;
+  - opening, editing or commenting on pull requests or issues;
+  - posting review comments (the code-review plugin's `--comment` option included);
+  - creating releases or tags on the remote;
+  - any other write to GitHub through `gh`, the API or the website.
+- **Reading is allowed.** For example, `git log`, `git status`, `git diff`, `gh pr view`.
+- **Local commits only when the user asks.**
