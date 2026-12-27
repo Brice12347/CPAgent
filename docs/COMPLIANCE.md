@@ -43,7 +43,7 @@ CPAgent is one of those providers. In practice, firms will ask for our security 
 | Yearly written report | (i) | From the Qualified Individual to leadership. |
 | FTC notification | (j) | If at least 500 consumers' unencrypted information is acquired without authorization, notify the FTC within 30 days of discovery. |
 
-**Small-business exemption (314.6):** businesses with fewer than 5,000 consumers are exempt from (b)(1), (d)(2), (h) and (i). Encryption, MFA, logging, disposal and vendor oversight still apply. CPAgent should not rely on this exemption, because client counts across all firms will pass 5,000 quickly.
+**Small-business exemption (314.6):** businesses with fewer than 5,000 consumers are exempt from (b)(1), (d)(2), (h) and (i). Encryption, MFA, logging, disposal and vendor oversight still apply. During the MVP, CPAgent serves one CPA with far fewer than 5,000 clients, so the exemption may apply for now. Build to the full rule anyway: once firms join, client counts will pass 5,000 quickly, and firms' vendor reviews will expect the full rule.
 
 **Caveat:** an IRS page notes that the FTC has proposed changes to the rule. Check the current text on eCFR before relying on any detail.
 

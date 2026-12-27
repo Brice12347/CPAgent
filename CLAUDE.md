@@ -6,9 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 There is no code yet. Add build, test and run commands to this file once they exist.
 
-- `docs/PLAN.md` holds the proposed tech stack, the module list and the phases. It is a proposal: do not treat anything in it as approved unless this file says so. Do not choose languages, frameworks, AI providers or hosting without asking the user.
+- `docs/PLAN.md` holds the tech stack, the modules, the MVP scope and the phases.
 - `docs/COMPLIANCE.md` holds the compliance research and the open questions for counsel.
-- **Decided:** the client interview uses Cerebras Inference.
+- **Decided:**
+  - The stack in `docs/PLAN.md` is approved: TypeScript, Next.js, Azure (U.S. regions), PostgreSQL.
+  - One repository with separate services.
+  - The client interview uses Cerebras Inference.
+  - Sign-in uses Microsoft Entra External ID, with MFA required for every user.
+- Do not add other languages, frameworks, AI providers or hosting without asking the user.
 
 ## What CPAgent is
 
@@ -16,6 +21,12 @@ CPAgent is a website that helps CPAs prepare their clients' tax returns. An AI a
 
 ## Scope
 
+**Current target: the MVP.** It serves one CPA working alone, not a firm.
+- No firm accounts, no firm admin role, no multiple CPAs, no billing.
+- Output is a filled IRS PDF only. Exports to tax software come after the MVP.
+- Keep a firm or tenant ID in the data model so firms can be added later without a migration. Do not build firm features.
+
+For the product as a whole:
 - Federal individual return only: Form 1040 and its schedules and supporting forms.
 - State returns and business returns (1120, 1120-S, 1065, etc.) are out of scope for now. Keep the design open to them, but do not build for them yet.
 - CPAgent does not file returns. Filing is the CPA's job.
@@ -31,7 +42,7 @@ CPAgent is a website that helps CPAs prepare their clients' tax returns. An AI a
 - Has direct contact with the client through in-app messaging, separate from the agent interview. Messages are client tax data and get the same protection as the rest of it (see Security and compliance).
 - Can watch an interview while it is in progress and step in if the client needs help.
 - Gets the result of the interview: the filled return and the detailed summary.
-- Chooses the output format: a filled IRS PDF, or an export to the CPA's tax software.
+- Gets a filled IRS PDF. (After the MVP: can choose an export to their tax software instead.)
 
 **Agent**
 - An expert in federal individual tax. It knows which follow-up questions a client's answers call for. For example, rideshare income leads to questions about mileage, expenses and 1099-Ks, and to Schedule C and Schedule SE.
@@ -61,11 +72,11 @@ The system holds highly sensitive data: Social Security numbers, income and bank
 - All client data is stored and processed in the United States only (IRC Section 7216 location rules).
 - SSNs, ITINs, full bank account and routing numbers, and dates of birth never go into an AI model prompt. They live in a separate encrypted vault, and the model sees placeholders.
 - No real client data goes to Cerebras or any other vendor until the gating items in `docs/COMPLIANCE.md` are met. Use synthetic data in development and tests, never real client data.
-- Build to the full FTC Safeguards Rule: encryption in transit and at rest, MFA for every user (clients and CPAs), need-to-know access separated by firm and client, and audit logging of user activity.
+- Build to the full FTC Safeguards Rule: encryption in transit and at rest, MFA for every user (clients and CPAs), need-to-know access (each client sees only their own case), and audit logging of user activity.
 - Logs, error reports and analytics must not contain client tax data.
 - No client interview starts until a signed Section 7216 consent is recorded. The consent wording comes from counsel.
 
 ## Code guidelines
 
-- **No monolithic codebase.** Split the system into separate modules with clear boundaries and interfaces, for example: client interview, document reading, form filling, summary generation, CPA dashboard and exports. Each module should be understandable and changeable on its own. Whether modules become separate services is a decision to make with the user once the stack is chosen.
+- **No monolithic codebase.** One repository, separate services: each service owns its data and deploys on its own, and services talk only through the interfaces in `packages/contracts`, never through each other's tables. The service list is in `docs/PLAN.md`.
 - **Do not use emojis** anywhere: code, comments, UI text, docs, commit messages or agent output.

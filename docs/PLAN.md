@@ -1,6 +1,26 @@
 # Tech stack plan
 
-Status: **proposal, not yet approved.** The only fixed decision is Cerebras Inference for the client interview. Everything else is a recommendation for the user to accept or change. Compliance reasons behind the choices are in [COMPLIANCE.md](COMPLIANCE.md).
+Status: **approved by the user on 2026-12-26**, including Microsoft Entra External ID as the identity provider. Compliance reasons behind the choices are in [COMPLIANCE.md](COMPLIANCE.md).
+
+## MVP scope
+
+The first version is for **one CPA working alone**, not a firm.
+
+**In the MVP:**
+- One CPA account and that CPA's clients.
+- Client interview on Cerebras, with pause and resume.
+- Document upload and reading.
+- A filled IRS PDF of the 1040 and the detailed summary.
+- In-app messaging, plus the CPA's live view of an interview with the ability to step in.
+- Consent, MFA, the identifier vault and audit logging.
+
+**Not in the MVP:**
+- Firms, multiple CPAs and firm admin roles.
+- Billing.
+- Tax software exports.
+- State and business returns.
+
+The data model keeps a tenant ID on every record, set to the single CPA for now, so firms can be added later without restructuring the data.
 
 ## Guiding constraints
 
@@ -21,7 +41,7 @@ Status: **proposal, not yet approved.** The only fixed decision is Cerebras Infe
 | File storage | Azure Blob Storage, private, encrypted with customer-managed keys | Uploaded documents and generated PDFs | None needed |
 | Secrets and keys | Azure Key Vault | Encryption keys for the identifier vault and storage, API keys | None needed |
 | Real time | Azure Web PubSub (WebSockets) | Live interview streaming, the CPA watching a session, in-app messaging | Self-hosted socket server |
-| Authentication | A managed identity provider with required MFA for every user (Microsoft Entra External ID, or Auth0 or WorkOS) | Safeguards Rule MFA requirement. Building our own authentication is a risk we don't need | None needed |
+| Authentication | Microsoft Entra External ID (an external tenant), with MFA required for every user. See "Identity provider" below | Safeguards Rule MFA requirement, and it adds no vendor outside Azure | None needed |
 | Interview model | **Cerebras Inference** (fixed decision) | Fast responses keep the interview conversational | None |
 | Document reading | Azure AI Document Intelligence, U.S. tax models | Structured fields with confidence scores for each value | None needed |
 | PDF filling | `pdf-lib`, filling the IRS fillable PDFs for each tax year | Fills AcroForm fields directly | None needed |
@@ -35,7 +55,7 @@ Each module is a separate package and a separately deployed service. Names are w
 
 | Module | Job | Owns |
 |---|---|---|
-| `identity` | Wraps the identity provider. Manages users, firms, roles (client, CPA, firm admin) and MFA enforcement | Firm and user records |
+| `identity` | Wraps the identity provider. Manages users, the two MVP roles (client, CPA) and MFA enforcement. Firm roles come after the MVP | User records |
 | `consent` | Shows the counsel-approved Section 7216 consent, records the signature and date, gives the client a copy, and blocks the interview until consent exists | Versioned consent texts and signed consents |
 | `case` | The tax case for one client and one tax year: status, assigned CPA, and the list of **facts**, each with its source (an answer or a document) | Cases and facts |
 | `vault` | Stores SSNs and other identifiers, encrypted at the field level. Hands out placeholders, and reveals real values only to `forms` and to authorized CPAs | Encrypted identifiers |
@@ -109,39 +129,57 @@ infra/                 Terraform
 docs/
 ```
 
-One repository with separately built and deployed services. This is a monorepo, not a monolith: each service has its own data and deploys on its own. If the user wants separate repositories instead, the same module boundaries apply.
+One repository with separately built and deployed services. This is a monorepo, not a monolith: each service has its own data and deploys on its own.
 
 ## Phases
 
-0. **Compliance groundwork (runs in parallel with Phase 1, and must finish before any real data):**
+0. **Compliance groundwork (runs alongside Phases 1 and 2, and must finish before any real client data):**
    - Engage counsel on the questions in COMPLIANCE.md.
    - Get the Cerebras and Azure contract terms in place.
-   - Name the Qualified Individual and write the WISP from IRS Publication 5708.
+   - The CPA is the Qualified Individual. Write the WISP from IRS Publication 5708.
 1. **Foundation:**
-   - Azure environment through Terraform, U.S. region.
-   - `identity` with MFA, `audit`, `case` and `vault`, plus CI.
-2. **Interview, minimum version:**
-   - `interview` and `llm-gateway` on Cerebras, with the evaluation suite.
-   - Scope: a return with W-2 wages, interest and the standard deduction. Pause and resume.
+   - Repository layout, CI, and the Azure environment through Terraform in a U.S. region.
+   - `identity` with MFA, plus `audit`, `case`, `vault` and `consent`.
+2. **Interview:**
+   - `interview` and `llm-gateway` on Cerebras, with pause and resume and the evaluation suite.
+   - Scope: a return with W-2 wages, interest, dividends and the standard deduction.
 3. **Documents:**
    - `documents` with W-2 and 1099-INT/DIV extraction and confidence flagging.
 4. **Output:**
-   - `tax-engine` for the Phase 2 scope, `forms` producing filled IRS PDFs, and `summary`.
+   - `tax-engine` for the Phase 2 scope, `forms` producing the filled IRS PDF, and `summary`.
 5. **CPA collaboration:**
    - `messaging`: in-app messages, the live view of an interview, and stepping in.
-6. **Wider 1040 coverage:**
-   - Schedules 1, B, C, D, E and SE, credits, and itemized deductions, each added with evaluation profiles.
-7. **Tax software export:**
-   - One vendor at a time, once a partner program or import format is confirmed.
-8. **Before launch:**
-   - Penetration test and SOC 2 Type II audit preparation.
+
+**The MVP is complete at the end of Phase 5.**
+
+## After the MVP
+
+In no fixed order:
+- **Wider 1040 coverage:** Schedules 1, C, D, E and SE, credits, and itemized deductions, each added with evaluation profiles.
+- **Tax software exports:** one vendor at a time, once a partner program or import format is confirmed.
+- **Firms:** multiple CPAs, firm admins and firm-level settings.
+- **Billing.**
+- **Before a wider launch:** penetration test and SOC 2 Type II audit preparation. CPA firms will ask for these.
 
 The first filing season in view is tax year 2026 (returns filed in 2027). The tax engine and the IRS PDF templates are versioned by tax year from day one.
 
+## Identity provider
+
+**Decided: Microsoft Entra External ID**, using an external tenant. Chosen because it is part of Azure, so it adds no new vendor to vet and stays inside the same contract and compliance boundary. Clerk and Auth0 were the alternatives considered.
+
+The identity provider handles signing in: accounts, passwords, the MFA second factor, password resets and sessions. CPAgent does not build its own.
+
+Setup notes from Microsoft's docs (checked 2026-12-26; confirm against the live docs when building):
+
+- **First factor:** use "email with password". If the first factor is an emailed one-time code, the same email code cannot also serve as the second factor.
+- **Second factor:**
+  - Email one-time passcode is available.
+  - SMS is a paid add-on, and Microsoft's own SMS delivery cannot be swapped for another SMS provider.
+  - Authenticator apps (TOTP) and passkeys did not appear to be offered for customer sign-ins.
+- **Requiring MFA:** enable the methods in the Entra admin center, then add a Conditional Access policy that requires MFA for all users. The CPA and clients both sign in through the same external tenant.
+- **Ask counsel:** is an emailed code a strong enough second factor for the CPA's account? It is weaker than SMS or an authenticator app if the email account is compromised. Consider requiring SMS for the CPA.
+- **Next.js integration:** uses Microsoft's MSAL libraries. Check the current recommended approach for Next.js when building `identity`.
+
 ## Open decisions for the user
 
-1. Approve or change the recommended stack: TypeScript, Next.js, Azure.
-2. One repository with separate services (recommended), or separate repositories?
-3. Which identity provider?
-4. Which tax software exports matter most to your CPAs? This sets the order for Phase 7.
-5. How will CPA firms be billed and onboarded? This affects `identity` and the data model.
+None right now. Tax software exports and billing are deferred to after the MVP.
