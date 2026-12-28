@@ -18,6 +18,7 @@
     "./ports": "./src/ports.ts",
     "./store": "./src/store.ts",
     "./package.json": "./package.json",
-    "./quality": "./src/quality.ts"
+    "./quality": "./src/quality.ts",
+    "./prompt": "./src/prompt.ts"
   }
 }

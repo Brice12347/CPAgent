@@ -16,6 +16,8 @@ const run = (over: Partial<RunResult> = {}): RunResult => ({
   refusedInventions: 0,
   refusedClientMessages: 0,
   error: null,
+  completions: [],
+  failedRequests: [],
   tokens: { agentPrompt: 0, agentCompletion: 0, simulator: 0, judge: 0 },
   ...over,
 });

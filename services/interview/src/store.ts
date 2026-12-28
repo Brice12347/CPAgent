@@ -90,21 +90,6 @@ export function createStore(pool: Pool) {
       return rows.map(toNote);
     },
 
-    async requestIdentifier(db: Queryable, caseId: string, kind: string, subject: string, label: string) {
-      await db.query(
-        `INSERT INTO identifier_requests (case_id, kind, subject, label) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
-        [caseId, kind, subject, label],
-      );
-    },
-
-    async identifierRequests(caseId: string) {
-      const { rows } = await pool.query<{ kind: string; subject: string; label: string }>(
-        `SELECT kind, subject, label FROM identifier_requests WHERE case_id = $1 ORDER BY created_at`,
-        [caseId],
-      );
-      return rows;
-    },
-
     /** Takes the case's turn lease. Returns a release function, or null if a turn is running. */
     async tryLock(caseId: string) {
       const { rows } = await pool.query<{ token: string }>(

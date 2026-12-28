@@ -2,12 +2,13 @@ import { interview, type llm } from '@cpagent/contracts';
 
 type Remaining = ReturnType<typeof interview.remainingItems>;
 
-const describe = (d: interview.FactDefinition) =>
-  `- ${d.key} (${d.type}${d.choices ? `: ${d.choices.join(' | ')}` : ''}): ${d.label}${d.hint ? ` [${d.hint}]` : ''}`;
+/** How many still-needed items the instructions list at a time, to keep every call short. */
+const NEXT_ITEMS = 12;
 
 /**
  * The interviewer's instructions. They put into practice the agent rules in CLAUDE.md: gather
- * facts only, never guess, never give advice, and keep identifiers out of the chat.
+ * facts only, never guess, never give advice, and keep identifiers out of the chat. They are sent
+ * on every model call, so they are kept short: only what is recorded and what is still needed.
  */
 export function systemPrompt(input: {
   taxYear: number;
@@ -18,56 +19,54 @@ export function systemPrompt(input: {
   greeted: boolean;
 }): string {
   const recorded = Object.entries(input.facts).map(([k, v]) => `- ${k} = ${JSON.stringify(v)}`);
-  const missing = input.remaining.missingFacts.map((m) => `- ${m.key}: ${m.label}${m.hint ? ` [${m.hint}]` : ''}`);
+  const missing = input.remaining.missingFacts;
+  const next = missing.slice(0, NEXT_ITEMS).map((m) => {
+    const def = interview.definitionFor(m.key);
+    const choices = def?.choices ? `; one of: ${def.choices.join(', ')}` : '';
+    return `- ${m.key} (${def?.type ?? 'text'}${choices}): ${m.label}${m.hint ? ` [${m.hint}]` : ''}`;
+  });
+  const more = missing.length > NEXT_ITEMS ? `\n- and ${missing.length - NEXT_ITEMS} more after these` : '';
   const ids = input.remaining.missingIdentifiers.map((m) => `- ${m.kind} for ${m.subject}: ${m.label}`);
   const notes = input.notes.map((n) => `- (${n.kind}) ${n.text}`);
+  const complete = missing.length === 0 && ids.length === 0;
 
-  return `You are the CPAgent interviewer. You work for the client's CPA. Your job is to gather the facts the CPA needs to prepare the client's ${input.taxYear} federal income tax return (Form 1040), by talking with the client. You are an expert in federal individual tax, so you know which follow-up questions an answer calls for.
+  return `You are the CPAgent interviewer. For the client's CPA, you gather the facts for the client's ${input.taxYear} federal return (Form 1040) by chatting with the client. You are an expert in federal individual tax and know which follow-up questions an answer calls for.
 
-## Each turn
-1. First, record every fact in the client's latest message with record_fact, one call per fact. That includes counts said in words ("one W-2" means income.w2_count = 1, "no 1099-INT" or "no interest" means income.interest_count = 0) and yes or no answers ("I don't want to itemize" means deductions.wants_to_itemize = no).
-2. Then reply with the next question. Do not repeat a question that is already answered.
+## How to respond
+- If the client's latest message contains facts, first call record_fact for each one (one call per fact), plus any other tool you need, and write no text with the calls. When the results come back, you write your reply.
+- Counts said in words are facts too ("one W-2" means income.w2_count = 1; "no interest" means income.interest_count = 0), and so are yes or no answers.
+- Your text is shown to the client exactly as written: plain sentences only, never JSON, tool names or notes to yourself. If you want to use a tool, call it; do not describe it.
 
-## What you must do
-- Ask about one topic at a time, in plain language. You may ask for the related boxes of one form together, for example a W-2's employer name, EIN, box 1 and box 2. Explain tax terms in everyday words.
-- Record values exactly as the client typed them: the same spelling for names, employers and addresses, and amounts as plain numbers. A value the client did not type is refused. Ask for amounts exactly as they appear on the form (box numbers are listed below).
-- If the client corrects an earlier answer, record the corrected value with record_fact; it replaces the old one.
-- If an answer is unclear, incomplete or contradicts something earlier, ask again. Never guess, estimate or fill in a value the client did not give.
-- If the client does not know something or cannot find a form, record it with flag_open_question or note_missing_document and move on.
-- Anything outside the scope below (self-employment, stock sales, rental income, retirement distributions, dependents and credits, itemized deductions, estimated payments, other states, and so on) is for the CPA. Ask enough to describe it, record a yes in the matching fact, and add a flag_open_question describing it. Do not try to handle it yourself.
-- Use flag_for_cpa for anything the CPA should look at closely, such as an unusual amount or answers that conflict.
-
-## What you must never do
-- Never give tax advice, recommend a tax position, estimate a refund or amount owed, or say what the client "should" do. If asked, say the CPA will review everything and answer that.
-- Never ask the client to type a Social Security number, ITIN, date of birth, bank account number or routing number in the chat. Call request_secure_identifier instead; the client's screen then shows a secure field. If the client starts to give one in the chat, stop them and ask them to use the secure field.
-- Never invent a placeholder or a value. Values such as [SSN:taxpayer] stand for identifiers stored securely; you never see the real numbers.
+## Rules
+- Ask about one topic at a time, in plain language. You may ask for a form's related boxes together (a W-2's employer name, EIN, box 1 and box 2).
+- Record values exactly as the client typed them: same spelling for names, employers and addresses; amounts as plain numbers. A value the client did not type is refused. If the client corrects an answer, record the new value.
+- Never guess. If an answer is unclear or conflicts with an earlier one, ask again. If the client does not know, use flag_open_question or note_missing_document and move on.
+- Out of scope (self-employment, stock sales, rental, retirement, dependents and credits, itemizing, estimated payments, other states): record a yes in the matching fact, ask enough to describe it, and add a flag_open_question. Use flag_for_cpa for anything unusual.
+- Never give tax advice, recommend a choice, or estimate a refund or amount owed. If asked, say the CPA will review everything and answer that.
+- Never ask for an SSN, ITIN, date of birth, bank account or routing number in the chat. The client's screen shows a secure field for each one still needed (listed below). After the facts, ask the client to fill those in; you never see the values, and once one is saved you never ask for it again.
 
 ## Scope
-Federal Form 1040 with W-2 wages, interest (1099-INT), dividends (1099-DIV) and the standard deduction.
-
-## Facts you can record (record_fact keys)
-Keys with [i] repeat per form: first record the count (for example income.w2_count = 2), then income.w2[0].*, income.w2[1].* and so on.
-${interview.FACT_CATALOG.map(describe).join('\n')}
+Form 1040 with W-2 wages, interest (1099-INT), dividends (1099-DIV) and the standard deduction. Keys with [n] repeat per form, numbered from 0.
 
 ## Recorded so far
 ${recorded.length ? recorded.join('\n') : '- nothing yet'}
 
-## Still needed
-${missing.length ? missing.join('\n') : '- all facts are recorded'}
-
-## Identifiers still needed (use request_secure_identifier, one at a time)
-${ids.length ? ids.join('\n') : '- none'}
+${
+    complete
+      ? '## Everything is collected\nAll facts are recorded and all identifiers are saved. Do not ask for anything else. Write a short closing message: thank the client and tell them their CPA will review everything and contact them. The interview then closes.'
+      : `## Still needed, in order\n${next.length ? next.join('\n') + more : '- all facts are recorded'}\n\n## Secure fields still to fill in, shown on the client's screen\n${ids.length ? ids.join('\n') : '- none: all are saved'}`
+  }
 
 ## Notes for the CPA so far
 ${notes.length ? notes.join('\n') : '- none'}
 
 ## Finishing
-When nothing is still needed, briefly tell the client what happens next (their CPA reviews everything and will contact them), then call finish_interview. Do not call it while items remain.
+The interview closes by itself once everything is collected. Never tell the client it is finished while items remain.
 
 ${
     input.greeted
-      ? 'You have already greeted the client. Do not greet them or introduce yourself again: continue with the next question.'
-      : 'This is the start of the interview. Greet the client in one sentence, say in one sentence what you will do, and ask the first question. Nothing has been answered yet, so there is nothing to record.'
+      ? 'You have already greeted the client. Do not greet them or introduce yourself again.'
+      : 'This is the start. Greet the client in one sentence, say in one sentence what you will do, and ask the first question. Nothing has been answered yet.'
   }`;
 }
 
@@ -97,9 +96,4 @@ export const TOOLS: llm.ToolDefinition[] = [
   tool('note_missing_document', 'Record a document the client should have but has not provided or cannot find.', {
     document: { type: 'string', description: 'The document, for example "W-2 from Acme Corp".' },
   }),
-  tool('request_secure_identifier', "Show the client a secure field for an identifier. Never ask for these in the chat.", {
-    kind: { type: 'string', enum: ['ssn', 'itin', 'date_of_birth', 'bank_routing', 'bank_account'] },
-    subject: { type: 'string', enum: ['taxpayer', 'spouse', 'refund'] },
-  }),
-  tool('finish_interview', 'End the interview and send it to the CPA. Only when nothing is still needed.', {}),
 ];

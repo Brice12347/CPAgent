@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { llm } from '@cpagent/contracts';
 import { HttpError, actorOf, createGuards, createServer, principalOf, redactIdentifiers, type AuditPort, type AuthDeps } from '@cpagent/service-kit';
-import type { LlmProvider } from './provider.ts';
+import { RateLimitedError, type LlmProvider } from './provider.ts';
 
 export type GatewayDeps = AuthDeps & {
   provider: LlmProvider;
@@ -53,6 +53,7 @@ export function buildApp(deps: GatewayDeps): FastifyInstance {
       completion = await deps.provider.complete({ messages, tools: body.tools });
     } catch (err) {
       req.log.warn({ err: { name: (err as Error).name } }, 'model call failed');
+      if (err instanceof RateLimitedError) throw new HttpError(503, 'model_rate_limited');
       throw new HttpError(502, 'model_unavailable');
     }
     // The model never saw identifiers, but scrub its output in case it invents one.

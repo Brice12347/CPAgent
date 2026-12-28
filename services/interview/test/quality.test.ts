@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { looksGarbled } from '../src/quality.ts';
+import { looksGarbled, triesToCallTools } from '../src/quality.ts';
 
 describe('looksGarbled', () => {
   it('catches leaked reasoning, tool syntax, ellipsis runs, hidden characters and glued sentences', () => {
@@ -26,5 +26,15 @@ describe('looksGarbled', () => {
     ]) {
       expect(looksGarbled(t), t).toBe(false);
     }
+  });
+});
+
+describe('triesToCallTools', () => {
+  it('spots tool calls written as text, and nothing else', () => {
+    expect(triesToCallTools('{"key":"taxpayer.last_name","value":"Ellery"}What is your occupation?')).toBe(true);
+    expect(triesToCallTools('{\n  "tool": "record_fact",\n  "arguments": {}}')).toBe(true);
+    expect(triesToCallTools('record_fact({"key":"income.w2[0].wages"})')).toBe(true);
+    expect(triesToCallTools('What is your street address?')).toBe(false);
+    expect(triesToCallTools('Is the EIN 12-3456789? Please check box b.')).toBe(false);
   });
 });

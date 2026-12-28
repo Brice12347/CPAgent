@@ -1,0 +1,76 @@
+/** Clerk's sign-in form, dressed in the portal's tokens (see docs/DESIGN.md). */
+export const clerkAppearance = {
+  variables: {
+    colorBackground: '#17181b',
+    colorForeground: '#f2f2f0',
+    colorMutedForeground: 'rgba(242, 242, 240, 0.66)',
+    colorMuted: '#1f2023',
+    colorPrimary: '#f2f2f0',
+    colorPrimaryForeground: '#0e0f11',
+    colorInput: '#1f2023',
+    colorInputForeground: '#f2f2f0',
+    colorNeutral: '#f2f2f0',
+    colorBorder: 'rgba(255, 255, 255, 0.14)',
+    colorRing: '#8b8cf8',
+    colorDanger: '#ec9a95',
+    colorSuccess: '#8cc8a2',
+    colorShadow: 'transparent',
+    colorModalBackdrop: 'rgba(14, 15, 17, 0.8)',
+    fontFamily: 'var(--sans)',
+    fontFamilyButtons: 'var(--mono)',
+    fontSize: '15px',
+    borderRadius: '12px',
+  },
+  options: {
+    socialButtonsVariant: 'blockButton',
+  },
+  elements: {
+    rootBox: { width: '100%', display: 'flex', justifyContent: 'center' },
+    cardBox: {
+      width: 'min(100%, 420px)',
+      boxShadow: 'none',
+      border: '1px solid rgba(255, 255, 255, 0.08)',
+      borderRadius: '14px',
+      background: 'linear-gradient(180deg, #1b1c1f 0%, #17181b 100%)',
+    },
+    card: { background: 'transparent', boxShadow: 'none', border: 0 },
+    // The page's own serif headline says what this is, so Clerk's header is not repeated.
+    header: { display: 'none' },
+    formFieldLabel: {
+      fontFamily: 'var(--mono)',
+      fontSize: '11px',
+      fontWeight: 500,
+      letterSpacing: '0.12em',
+      textTransform: 'uppercase',
+      color: 'rgba(242, 242, 240, 0.66)',
+    },
+    // Clerk draws field edges with its own box-shadow, too faint to see on this palette, so the edge is set
+    // with !important to win over Clerk's more specific rules. Focus uses the page's own outline ring.
+    formFieldInput: {
+      minHeight: '44px',
+      fontSize: '16px',
+      boxShadow: '0 0 0 1px rgba(255, 255, 255, 0.14) !important',
+      '&:hover': { boxShadow: '0 0 0 1px rgba(255, 255, 255, 0.2) !important' },
+    },
+    formButtonPrimary: {
+      minHeight: '40px',
+      borderRadius: '6px',
+      fontFamily: 'var(--mono)',
+      fontSize: '12px',
+      fontWeight: 500,
+      letterSpacing: '0.08em',
+      textTransform: 'uppercase',
+      boxShadow: 'none',
+    },
+    socialButtonsBlockButton: {
+      minHeight: '44px',
+      background: '#1f2023',
+      boxShadow: '0 0 0 1px rgba(255, 255, 255, 0.14) !important',
+      '&:hover': { background: '#26272a' },
+    },
+    socialButtonsBlockButtonText: { color: '#f2f2f0', fontFamily: 'var(--sans)', fontSize: '15px', letterSpacing: 'normal', textTransform: 'none' },
+    dividerLine: { background: 'rgba(255, 255, 255, 0.08)' },
+    footer: { background: 'transparent', borderTop: '1px solid rgba(255, 255, 255, 0.06)' },
+    footerActionLink: { color: '#f2f2f0', textDecoration: 'underline', textUnderlineOffset: '3px' },
+  },
+} as const;

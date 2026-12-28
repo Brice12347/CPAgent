@@ -148,6 +148,29 @@ describe('interview', () => {
     expect(res2.json().messages.map((m: { text: string }) => m.text).join(' ')).not.toContain('The user said');
   });
 
+  it('asks again after an empty reply without saving it, and keeps long reasoning within the limit', async () => {
+    script = [{ content: '   ' }, { content: 'Could you tell me your occupation?' }];
+    await post('/messages', { text: 'hmm' });
+    expect(JSON.stringify(chats.at(-1)!.messages)).not.toContain('"content":null}');
+    script = [{ reasoning: 'x'.repeat(60_000), calls: [['flag_for_cpa', { note: 'long reasoning', fact_key: '' }]] }, { content: 'Thanks. Next question?' }];
+    expect((await post('/messages', { text: 'long' })).statusCode).toBe(200);
+    const sent = chats.at(-1)!.messages.find((m) => m.role === 'assistant' && 'reasoning' in m && m.reasoning);
+    expect(sent && 'reasoning' in sent ? sent.reasoning!.length : 0).toBe(50_000);
+  });
+
+  it('records facts and replies in one model call when every call works', async () => {
+    const before = chats.length;
+    script = [{ content: 'Thanks. What is your occupation?', calls: [['flag_for_cpa', { note: 'one-call test', fact_key: '' }]] }];
+    const res = await post('/messages', { text: 'noted' });
+    expect(chats.length - before).toBe(1);
+    expect(res.json().messages.at(-1).text).toBe('Thanks. What is your occupation?');
+    // A failed call gets a second step, so the model can put it right.
+    const before2 = chats.length;
+    script = [{ content: 'Got it.', calls: [['record_fact', { key: 'not.a.key', value: 'x' }]] }, { content: 'Sorry, let me ask again: what is your occupation?' }];
+    await post('/messages', { text: 'again' });
+    expect(chats.length - before2).toBe(2);
+  });
+
   it('rejects bad values and unknown keys without recording them', async () => {
     script = [{ calls: [['record_fact', { key: 'income.w2_count', value: 'two' }], ['record_fact', { key: 'crypto.wallet', value: 'x' }]] }, { content: 'How many W-2s?' }];
     await post('/messages', { text: 'I have two W-2s I think' });
@@ -193,16 +216,45 @@ describe('interview', () => {
     expect(JSON.stringify(chats.at(-1)!.messages)).toContain('the tool failed');
   });
 
-  it('shows a secure field when the agent asks for an identifier, until it is saved', async () => {
-    script = [{ calls: [['request_secure_identifier', { kind: 'ssn', subject: 'taxpayer' }]] }, { content: 'Please enter your SSN in the secure field.' }];
+  it('shows a secure field for each identifier still needed, until it is saved', async () => {
+    script = [{ content: 'Next, please fill in the secure fields on your screen.' }];
     const res = await post('/messages', { text: 'ok what next' });
-    expect(res.json().actions).toEqual([expect.objectContaining({ type: 'secure_identifier', kind: 'ssn', subject: 'taxpayer' })]);
+    expect(res.json().actions).toEqual([
+      expect.objectContaining({ type: 'secure_identifier', kind: 'ssn', subject: 'taxpayer' }),
+      expect.objectContaining({ type: 'secure_identifier', kind: 'date_of_birth', subject: 'taxpayer' }),
+    ]);
 
     identifiers = [{ id: randomUUID(), caseId: CASE, kind: 'ssn', subject: 'taxpayer', placeholder: '[SSN:taxpayer]', masked: '***-**-6789', createdAt: new Date().toISOString() }];
     script = [{ content: 'Thanks, saved.' }];
     const saved = await post('/identifier-saved', { kind: 'ssn', subject: 'taxpayer' });
-    expect(saved.json().actions).toEqual([]);
-    expect(JSON.stringify(chats.at(-1)!.messages)).toContain('saved ssn:taxpayer');
+    expect(saved.json().actions).toEqual([expect.objectContaining({ kind: 'date_of_birth' })]);
+    expect(JSON.stringify(chats.at(-1)!.messages)).toContain("saved the Taxpayer's SSN or ITIN");
+  });
+
+  it('goes back to an action step when a reply step tries to call tools in its text', async () => {
+    // Reproduces the pattern in saved failures: after recording one of two facts, the reply step
+    // (no tools) writes the remaining record_fact call as JSON text.
+    script = [
+      { calls: [['flag_for_cpa', { note: 'first of two', fact_key: '' }]] },
+      { content: '{"key":"taxpayer.occupation","value":"Baker"}What is your street address?' },
+      { calls: [['flag_for_cpa', { note: 'second of two', fact_key: '' }]] },
+      { content: 'What is your street address?' },
+    ];
+    const before = chats.length;
+    const res = await post('/messages', { text: 'two things at once' });
+    const sent = chats.slice(before);
+    expect(sent.map((c) => (c.tools?.length ?? 0) > 0)).toEqual([true, false, true, false]);
+    expect(res.json().messages.at(-1).text).toBe('What is your street address?');
+  });
+
+  it('offers no tools on the reply step after successful tool calls, and tools again after an error', async () => {
+    script = [{ calls: [['flag_for_cpa', { note: 'reply-step test', fact_key: '' }]] }, { content: 'Thanks. What is your ZIP code?' }];
+    await post('/messages', { text: 'something to flag' });
+    expect(chats.at(-2)!.tools?.length).toBeGreaterThan(0);
+    expect(chats.at(-1)!.tools).toEqual([]);
+    script = [{ calls: [['record_fact', { key: 'not.a.key', value: 'x' }]] }, { content: 'Let me ask again.' }];
+    await post('/messages', { text: 'again' });
+    expect(chats.at(-1)!.tools?.length).toBeGreaterThan(0);
   });
 
   it('records open questions for the CPA, visible only to the CPA', async () => {
@@ -214,11 +266,51 @@ describe('interview', () => {
     expect(asClient.statusCode).toBe(403);
   });
 
+  it('finishes when the last answer completes the checklist', async () => {
+    // Reproduces a review finding: the step after recording the last fact had no way to finish.
+    const allFacts: Record<string, string> = {
+      'filing.status': 'single', 'taxpayer.first_name': 'Robin', 'taxpayer.last_name': 'Quill', 'taxpayer.occupation': 'Baker',
+      'address.street': '9 Oak Row', 'address.city': 'Salem', 'address.state': 'or', 'address.zip': '97301', 'dependents.any': 'no',
+      'income.w2_count': '0', 'income.interest_count': '0', 'income.dividends_count': '0', 'income.other_any': 'no',
+      'deductions.wants_to_itemize': 'no', 'payments.estimated_any': 'no',
+    };
+    const savedFacts = facts;
+    const savedIds = identifiers;
+    const savedStatus = kase.status;
+    facts = [];
+    for (const [key, value] of Object.entries(allFacts)) {
+      await ports.recordFact(CASE, { key, value: key.endsWith('_count') ? Number(value) : value === 'no' ? false : value === 'yes' ? true : key === 'address.state' ? value.toUpperCase() : value, source: { type: 'answer', messageId: randomUUID() } });
+    }
+    identifiers = [
+      { id: randomUUID(), caseId: CASE, kind: 'ssn', subject: 'taxpayer', placeholder: '[SSN:taxpayer]', masked: '****', createdAt: new Date().toISOString() },
+      { id: randomUUID(), caseId: CASE, kind: 'date_of_birth', subject: 'taxpayer', placeholder: '[DATE_OF_BIRTH:taxpayer]', masked: '****', createdAt: new Date().toISOString() },
+    ];
+    kase.status = 'interviewing';
+    // The client's answer supplies the last missing fact; the agent records it, then replies.
+    script = [{ calls: [['record_fact', { key: 'refund.direct_deposit', value: 'no' }]] }, { content: 'Thank you. Your CPA will review everything and contact you.' }];
+    const res = await post('/messages', { text: 'No direct deposit, mail a check.' });
+    expect(res.statusCode).toBe(200);
+    expect(kase.status).toBe('submitted');
+    expect(res.json().actions).toContainEqual({ type: 'finished' });
+    expect(res.json().messages.at(-1).text).toBe('Thank you. Your CPA will review everything and contact you.');
+
+    // Reproduces a review finding: if the model then only returns empty replies until the step
+    // limit, the turn must still finish, with a closing message rather than "say that again".
+    facts = facts.filter((f) => f.key !== 'refund.direct_deposit');
+    kase.status = 'interviewing';
+    script = [{ calls: [['record_fact', { key: 'refund.direct_deposit', value: 'no' }]] }, ...Array.from({ length: 8 }, () => ({ content: '' }))];
+    const res2 = await post('/messages', { text: 'Again: no direct deposit, mail a check.' });
+    expect(kase.status).toBe('submitted');
+    expect(res2.json().messages.at(-1).text).not.toMatch(/say that again/);
+    facts = savedFacts;
+    identifiers = savedIds;
+    kase.status = savedStatus;
+  });
+
   it('will not finish while items remain', async () => {
-    script = [{ calls: [['finish_interview', {}]] }, { content: 'A few more questions.' }];
+    script = [{ content: 'A few more questions. What is your ZIP code?' }];
     await post('/messages', { text: 'are we done?' });
     expect(kase.status).toBe('interviewing');
-    expect(JSON.stringify(chats.at(-1)!.messages)).toContain('items are still needed');
   });
 
   it('finishes when everything is recorded, and the interview then closes', async () => {
@@ -233,7 +325,7 @@ describe('interview', () => {
     identifiers.push({ id: randomUUID(), caseId: CASE, kind: 'date_of_birth', subject: 'taxpayer', placeholder: '[DATE_OF_BIRTH:taxpayer]', masked: '****-**-**', createdAt: new Date().toISOString() });
     script = [
       { calls: Object.entries(answers).map(([key, value]) => ['record_fact', { key, value }] as [string, Record<string, unknown>]) },
-      { content: 'All done. Your CPA will review everything.', calls: [['finish_interview', {}]] },
+      { content: 'All done. Your CPA will review everything.' },
     ];
     const res = await post('/messages', { text: 'Casey Client, Teacher, 1 Main St, Springfield IL 62701. Employer Acme, EIN 12-3456789, wages 52,000.00, withheld 4100.' });
     expect(res.statusCode).toBe(200);
@@ -246,7 +338,7 @@ describe('interview', () => {
 
   it('audits every write and every read', async () => {
     const actions = new Set(audit.events.map((e) => e.action));
-    for (const a of ['interview.message_added', 'interview.note_added', 'interview.identifier_requested', 'interview.viewed', 'interview.notes_viewed']) {
+    for (const a of ['interview.message_added', 'interview.note_added', 'interview.viewed', 'interview.notes_viewed']) {
       expect(actions, a).toContain(a);
     }
     expect(JSON.stringify(audit.events)).not.toContain('Acme');
@@ -284,17 +376,23 @@ describe('toLlmMessages', () => {
   });
   const call = (id: string) => ({ id, type: 'function' as const, function: { name: 'record_fact', arguments: '{}' } });
 
-  it('starts at a client message, drops orphaned results and fills missing ones', () => {
+  it('sends earlier turns as plain chat and the current turn in full, always paired', () => {
     const out = toLlmMessages([
       row('tool', { tool_call_id: 'cut-off' }),
-      row('assistant', { content: null, tool_calls: [call('cut-off-2')] }),
-      row('user'),
-      row('assistant', { content: null, tool_calls: [call('a'), call('b')] }),
+      row('assistant', { content: 'Before any client message', tool_calls: [call('c-1')] }),
+      row('user', { content: 'u1' }),
+      row('assistant', { content: 'q1', tool_calls: [call('c0')], reasoning: 'old thinking' }),
+      row('tool', { tool_call_id: 'c0' }),
+      row('assistant', { content: null, tool_calls: [call('c00')] }),
+      row('user', { content: 'u2' }),
+      row('assistant', { content: null, tool_calls: [call('a'), call('b')], reasoning: 'current thinking' }),
       row('tool', { tool_call_id: 'a' }),
       row('tool', { tool_call_id: 'stray' }),
-      row('user'),
     ]);
-    expect(out.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'tool', 'user']);
-    expect(out[3]).toMatchObject({ role: 'tool', tool_call_id: 'b', content: expect.stringContaining('no result') });
+    expect(out.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'tool', 'tool']);
+    expect(out[1]).toEqual({ role: 'assistant', content: 'q1' });
+    expect(out[3]).toMatchObject({ reasoning: 'current thinking', tool_calls: [{ id: 'a' }, { id: 'b' }] });
+    expect(out[5]).toMatchObject({ role: 'tool', tool_call_id: 'b', content: expect.stringContaining('no result') });
+    expect(JSON.stringify(out)).not.toContain('old thinking');
   });
 });

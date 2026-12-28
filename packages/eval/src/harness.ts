@@ -8,9 +8,11 @@ import { createStore } from '@cpagent/interview/store';
 import { buildApp as buildGateway } from '@cpagent/llm-gateway/app';
 import type { LlmProvider } from '@cpagent/llm-gateway/provider';
 import { createTestAuth, createTestDatabase, memoryAudit } from '@cpagent/service-kit/testing';
+import { looksGarbled } from '@cpagent/interview/quality';
 import type { Profile } from './profiles.ts';
 import type { RunResult } from './score.ts';
 import type { Simulator } from './simulator.ts';
+import { track } from './watchdog.ts';
 
 const TENANT = randomUUID();
 const CLIENT = randomUUID();
@@ -31,7 +33,20 @@ export async function runProfile(profile: Profile, opts: { provider: LlmProvider
 
   const gatewayAuth = await createTestAuth('llm-gateway');
   const gatewayAudit = memoryAudit();
-  const gateway = buildGateway({ provider: opts.provider, audit: gatewayAudit, ...gatewayAuth.deps });
+  const completions: RunResult['completions'] = [];
+  const failedRequests: RunResult['failedRequests'] = [];
+  const recording: LlmProvider = {
+    async complete(req) {
+      const c = await track(`agent model call ${completions.length + 1}`, () => opts.provider.complete(req));
+      completions.push({ content: c.content, reasoningChars: c.reasoning?.length ?? 0, toolCalls: c.toolCalls.map((t) => t.function.name), promptTokens: c.usage.promptTokens });
+      const empty = !c.content?.trim() && c.toolCalls.length === 0;
+      if (empty || (c.content && looksGarbled(c.content))) {
+        failedRequests.push({ completion: completions.length - 1, content: c.content, request: { messages: req.messages, tools: req.tools } });
+      }
+      return c;
+    },
+  };
+  const gateway = buildGateway({ provider: recording, audit: gatewayAudit, ...gatewayAuth.deps });
 
   const ports: InterviewPorts = {
     getCase: async (id) => (id === caseId ? { ...kase } : null),
@@ -75,24 +90,27 @@ export async function runProfile(profile: Profile, opts: { provider: LlmProvider
   let turns = 0;
   let state: interview.InterviewState | null = null;
   try {
-    let res = await call('/start', {});
+    let res = await track('interview start', () => call('/start', {}));
     if (res.statusCode !== 200) throw new Error(`start returned ${res.statusCode}`);
     state = interview.InterviewState.parse(res.json());
     let refused: string | undefined;
     while (turns < opts.maxTurns) {
       if (state.actions.some((a) => a.type === 'finished')) break;
       turns++;
-      const secure = state.actions.find((a) => a.type === 'secure_identifier');
+      // Like a real client, fill in a secure field only when the agent asks for it.
+      const asked = /secure field/i.test(state.messages.at(-1)?.role === 'agent' ? state.messages.at(-1)!.text : '');
+      const secure = asked ? state.actions.find((a) => a.type === 'secure_identifier') : undefined;
       if (secure && secure.type === 'secure_identifier') {
         // The client fills in the secure field. Only the kind and subject are kept.
         identifiers.push({ id: randomUUID(), caseId, kind: secure.kind, subject: secure.subject, placeholder: `[${secure.kind.toUpperCase()}:${secure.subject}]`, masked: '****', createdAt: new Date().toISOString() });
         log(`  [secure field] ${secure.kind} for ${secure.subject}`);
-        res = await call('/identifier-saved', { kind: secure.kind, subject: secure.subject });
+        res = await track('interview turn after a secure-field save', () => call('/identifier-saved', { kind: secure.kind, subject: secure.subject }));
       } else {
-        const text = await opts.simulator.reply(state.messages, refused ? { refused } : undefined);
+        const shown = state.messages;
+        const text = await track('simulated client reply', () => opts.simulator.reply(shown, refused ? { refused } : undefined));
         refused = undefined;
         log(`  client: ${text}`);
-        res = await call('/messages', { text });
+        res = await track('interview turn', () => call('/messages', { text }));
         if (res.statusCode === 400 && res.json().error === 'identifier_in_message') {
           refusedClientMessages++;
           refused = 'it looked like it contained an identifier or a full date.';
@@ -112,7 +130,7 @@ export async function runProfile(profile: Profile, opts: { provider: LlmProvider
   const notes = await store.notes(caseId);
   const history = await store.history(caseId);
   const refusedInventions = history.filter((r) => r.role === 'tool' && r.content?.includes('the client has not stated this value')).length;
-  const completions = gatewayAudit.events.filter((e) => e.action === 'llm.completion');
+  const auditedCalls = gatewayAudit.events.filter((e) => e.action === 'llm.completion');
   await db.drop();
 
   return {
@@ -126,9 +144,11 @@ export async function runProfile(profile: Profile, opts: { provider: LlmProvider
     refusedInventions,
     refusedClientMessages,
     error,
+    completions,
+    failedRequests,
     tokens: {
-      agentPrompt: completions.reduce((n, e) => n + Number(e.metadata?.['promptTokens'] ?? 0), 0),
-      agentCompletion: completions.reduce((n, e) => n + Number(e.metadata?.['completionTokens'] ?? 0), 0),
+      agentPrompt: auditedCalls.reduce((n, e) => n + Number(e.metadata?.['promptTokens'] ?? 0), 0),
+      agentCompletion: auditedCalls.reduce((n, e) => n + Number(e.metadata?.['completionTokens'] ?? 0), 0),
       simulator: opts.simulator.tokens.prompt + opts.simulator.tokens.completion,
       judge: 0,
     },

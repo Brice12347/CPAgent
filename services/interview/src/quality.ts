@@ -14,6 +14,15 @@ const SIGNS: RegExp[] = [
   /[a-z0-9)][.?!][A-Z][a-z]/,
 ];
 
+/**
+ * True if the text contains a tool call written out as text: a JSON object with a key, tool or
+ * kind field, or a tool name. The model does this when it still has something to record but no
+ * tools are on offer.
+ */
+export function triesToCallTools(text: string): boolean {
+  return TOOL_NAMES.test(text) || /\{\s*"(?:key|tool|kind|name|arguments)"\s*:/.test(text);
+}
+
 export function looksGarbled(text: string, opts: { allowToolNames?: boolean } = {}): boolean {
   if (!opts.allowToolNames && TOOL_NAMES.test(text)) return true;
   return SIGNS.some((p) => p.test(text));

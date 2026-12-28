@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { Uuid } from './common.ts';
 
+/** The longest reasoning kept from a model reply and passed back to the model. */
+export const MAX_REASONING = 50_000;
+
 /** OpenAI-style chat messages, as Cerebras accepts them. */
 export const ToolCall = z.object({
   id: z.string().min(1).max(200),
@@ -17,7 +20,7 @@ export const LlmMessage = z.discriminatedUnion('role', [
     content: z.string().max(20_000).nullable(),
     tool_calls: z.array(ToolCall).max(20).optional(),
     /** The model's own reasoning from a tool-call step, passed back within the same client turn. */
-    reasoning: z.string().max(50_000).optional(),
+    reasoning: z.string().max(MAX_REASONING).optional(),
   }),
   z.object({ role: z.literal('tool'), tool_call_id: z.string().min(1).max(200), content: z.string().max(20_000) }),
 ]);

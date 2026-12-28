@@ -1,7 +1,7 @@
-import { interview, type Actor, type IdentifierKind, type cases, type llm } from '@cpagent/contracts';
+import { interview, llm, type Actor, type cases } from '@cpagent/contracts';
 import { containsIdentifier, type Queryable } from '@cpagent/service-kit';
 import type { InterviewPorts } from './ports.ts';
-import { looksGarbled } from './quality.ts';
+import { looksGarbled, triesToCallTools } from './quality.ts';
 import { TOOLS, systemPrompt } from './prompt.ts';
 import type { Store } from './store.ts';
 
@@ -10,6 +10,9 @@ const MAX_STEPS = 8;
 /** How many times a garbled reply is asked for again before the client gets a fallback. */
 const MAX_GARBLED = 2;
 const FALLBACK = 'Sorry, something went wrong on my side. Could you repeat your last answer?';
+/** After a secure-field save there is no answer to repeat. */
+const FALLBACK_AFTER_SAVE = 'Thanks, that is saved securely.';
+
 
 export const AGENT: Actor = { type: 'service', id: 'interview' };
 
@@ -25,7 +28,7 @@ export type TurnContext = {
   write: AuditedWrite;
 };
 
-type ToolOutcome = { result: string; finished?: boolean };
+type ToolOutcome = { result: string };
 
 const factMap = (facts: cases.Fact[]): interview.FactMap => Object.fromEntries(facts.map((f) => [f.key, f.value]));
 
@@ -117,49 +120,46 @@ async function executeTool(ctx: TurnContext, call: llm.ToolCall): Promise<ToolOu
       return { result: 'Noted for the CPA.' };
     }
 
-    case 'request_secure_identifier': {
-      const kind = str(args['kind']) as IdentifierKind;
-      const subject = str(args['subject']);
-      const req = interview.IDENTIFIER_REQUIREMENTS.find((r) => r.subject === subject && (r.kind === kind || (kind === 'itin' && r.kind === 'ssn')));
-      if (!req) return { result: `Error: ${kind} for ${subject} is not needed.` };
-      await write(AGENT, 'interview.identifier_requested', { kind, subject }, (db) => store.requestIdentifier(db, caseId, kind, subject, req.label));
-      return { result: "The secure field is now on the client's screen. Tell them to enter it there, then wait for them." };
-    }
-
-    case 'finish_interview': {
-      const facts = factMap(await ports.listFacts(caseId));
-      const remaining = interview.remainingItems(facts, await ports.listIdentifiers(caseId));
-      const left = [...remaining.missingFacts.map((m) => m.key), ...remaining.missingIdentifiers.map((m) => `${m.kind}:${m.subject}`)];
-      if (left.length > 0) return { result: `Error: ${left.length} items are still needed: ${left.join(', ')}.` };
-      await ports.setStatus(caseId, 'submitted');
-      return { result: 'The interview is finished and has been sent to the CPA.', finished: true };
-    }
-
     default:
       return { result: `Error: unknown tool ${call.function.name}.` };
   }
 }
 
+/** How many earlier chat messages the model sees. Recorded facts are in the instructions, so older turns are not needed. */
+const PAST_MESSAGES = 30;
+
 /**
- * Converts the stored transcript into model messages that always pair up: the window starts at a
- * client message, every tool call has a result, and no result is without its call. A turn that
- * failed halfway (a crash, a timeout) therefore cannot break every later turn.
+ * Converts the stored transcript into model messages.
+ *
+ * Earlier turns are sent as plain chat: their tool calls and results only repeat what the
+ * instructions already list as recorded, so they are left out to save tokens. The current turn
+ * (since the latest client message) is sent in full, with reasoning, and always pairs up: every
+ * tool call has a result and no result is without its call. A turn that failed halfway therefore
+ * cannot break every later turn.
  */
 export function toLlmMessages(rows: Awaited<ReturnType<Store['history']>>): llm.LlmMessage[] {
-  const start = rows.findIndex((r) => r.role === 'user');
-  // Reasoning is passed back only for steps since the latest client message, as gpt-oss expects.
   let lastUser = -1;
   rows.forEach((r, i) => {
     if (r.role === 'user') lastUser = i;
   });
-  const out: llm.LlmMessage[] = [];
+  if (lastUser === -1) return [];
+
+  const past: llm.LlmMessage[] = [];
+  for (const r of rows.slice(0, lastUser + 1)) {
+    if (r.role === 'user') past.push({ role: 'user', content: r.content ?? '' });
+    else if (r.role === 'assistant' && r.content) past.push({ role: 'assistant', content: r.content });
+  }
+  let out = past.slice(-PAST_MESSAGES);
+  // The window starts at a client message.
+  const first = out.findIndex((m) => m.role === 'user');
+  out = first === -1 ? [] : out.slice(first);
+
   let pending: string[] = [];
   const closePending = () => {
     for (const id of pending) out.push({ role: 'tool', tool_call_id: id, content: 'Error: no result was recorded for this call.' });
     pending = [];
   };
-  for (const [i, r] of rows.entries()) {
-    if (start === -1 || i < start) continue;
+  for (const r of rows.slice(lastUser + 1)) {
     if (r.role === 'tool') {
       const i = r.tool_call_id ? pending.indexOf(r.tool_call_id) : -1;
       if (i === -1) continue;
@@ -174,16 +174,34 @@ export function toLlmMessages(rows: Awaited<ReturnType<Store['history']>>): llm.
         role: 'assistant',
         content: r.content,
         ...(calls.length ? { tool_calls: calls } : {}),
-        ...(i > lastUser && r.reasoning ? { reasoning: r.reasoning } : {}),
+        ...(r.reasoning ? { reasoning: r.reasoning } : {}),
       });
       pending = calls.map((c) => c.id);
-    } else {
-      out.push({ role: 'user', content: r.content ?? '' });
     }
   }
   closePending();
   return out;
 }
+
+/**
+ * Submits the interview once the checklist is complete: every fact recorded and every identifier
+ * saved. The checklist decides this, not the model, so the turn that supplies the last item
+ * always finishes, whichever step it ends on.
+ */
+async function checklistComplete(ports: InterviewPorts, caseId: string): Promise<boolean> {
+  const facts = factMap(await ports.listFacts(caseId));
+  const remaining = interview.remainingItems(facts, await ports.listIdentifiers(caseId));
+  return remaining.missingFacts.length === 0 && remaining.missingIdentifiers.length === 0;
+}
+
+async function finishIfComplete(ports: InterviewPorts, caseId: string): Promise<boolean> {
+  if (!(await checklistComplete(ports, caseId))) return false;
+  await ports.setStatus(caseId, 'submitted');
+  return true;
+}
+
+/** Said when the step limit runs out after the turn completed the checklist. */
+const CLOSING = 'Thank you, that is everything I need. Your CPA will review it and contact you.';
 
 /**
  * Runs the agent until it replies to the client: it may call tools several times first. The
@@ -193,6 +211,13 @@ export async function runAgent(ctx: TurnContext): Promise<{ finished: boolean }>
   const { store, ports, caseAccess, write } = ctx;
   const base = { caseId: caseAccess.id, tenantId: caseAccess.tenantId };
   let garbled = 0;
+  /**
+   * After tool calls succeed, the next call is a reply step with no tools offered. With tools on
+   * offer, the model often writes further tool calls into its reply as text; without them it
+   * writes a clean reply (reproduced by replaying saved requests: 9 of 10 replies garbled with
+   * tools, 1 of 10 without).
+   */
+  let replyStep = false;
   for (let step = 0; step < MAX_STEPS; step++) {
     const facts = factMap(await ports.listFacts(caseAccess.id));
     const remaining = interview.remainingItems(facts, await ports.listIdentifiers(caseAccess.id));
@@ -205,9 +230,17 @@ export async function runAgent(ctx: TurnContext): Promise<{ finished: boolean }>
     const messages: llm.LlmMessage[] = [{ role: 'system', content: system }, ...history];
     if (history.length === 0) messages.push({ role: 'user', content: '(The client has opened the interview.)' });
 
-    const res = await ports.chat({ ...base, purpose: 'interview.turn', messages, tools: clientHasSpoken ? TOOLS : [] });
+    const tools = clientHasSpoken && !replyStep ? TOOLS : [];
+    const res = await ports.chat({ ...base, purpose: 'interview.turn', messages, tools });
     const calls = res.message.tool_calls;
     let content = res.message.content?.trim() || null;
+    // A reply step that writes tool calls as text still has facts to record: give it its tools
+    // back for an action step, then ask for the reply again (reproduced from saved failures: 10 of
+    // 10 such requests wrote JSON without tools, and 10 of 10 made proper calls with them).
+    if (replyStep && calls.length === 0 && content && triesToCallTools(content)) {
+      replyStep = false;
+      continue;
+    }
     if (content && looksGarbled(content)) {
       garbled++;
       if (calls.length > 0) {
@@ -216,18 +249,18 @@ export async function runAgent(ctx: TurnContext): Promise<{ finished: boolean }>
       } else if (garbled <= MAX_GARBLED) {
         continue;
       } else {
-        content = FALLBACK;
+        const lastUser = rows.findLast((r) => r.role === 'user');
+        content = lastUser && !lastUser.visible ? FALLBACK_AFTER_SAVE : FALLBACK;
       }
     }
+    // An empty reply with no tool calls says nothing: ask again without saving it.
+    if (content === null && calls.length === 0) continue;
     await write(AGENT, 'interview.message_added', { role: 'assistant', toolCalls: calls.length, garbled }, (db) =>
-      store.addMessage(db, { ...base, role: 'assistant', content, toolCalls: calls, reasoning: calls.length > 0 ? res.message.reasoning : null, visible: true }),
+      store.addMessage(db, { ...base, role: 'assistant', content, toolCalls: calls, reasoning: calls.length > 0 ? (res.message.reasoning?.slice(0, llm.MAX_REASONING) ?? null) : null, visible: true }),
     );
-    if (calls.length === 0) {
-      if (content === null) continue;
-      return { finished: false };
-    }
+    if (calls.length === 0) return { finished: await finishIfComplete(ports, caseAccess.id) };
 
-    let finished = false;
+    let anyError = false;
     for (const call of calls) {
       let outcome: ToolOutcome;
       try {
@@ -235,15 +268,23 @@ export async function runAgent(ctx: TurnContext): Promise<{ finished: boolean }>
       } catch {
         outcome = { result: 'Error: the tool failed. Try once more, or flag the item for the CPA.' };
       }
-      finished ||= outcome.finished === true;
+      anyError ||= outcome.result.startsWith('Error');
       await write(AGENT, 'interview.message_added', { role: 'tool', tool: call.function.name }, (db) =>
         store.addMessage(db, { ...base, role: 'tool', content: outcome.result, toolCallId: call.id, visible: false }),
       );
     }
-    if (finished) return { finished: true };
+    // The model recorded its facts and wrote its reply in one response, and every call worked:
+    // no second call is needed. On any error it gets another step to put things right.
+    if (content !== null && !anyError) return { finished: await finishIfComplete(ports, caseAccess.id) };
+    // Next comes the reply, unless a call failed: then the model gets its tools again to put it right.
+    replyStep = !anyError;
   }
+  // Out of steps. If this turn completed the checklist, close the interview instead of asking the
+  // client to repeat an answer that was already recorded.
+  const complete = await checklistComplete(ports, caseAccess.id);
+  const text = complete ? CLOSING : 'Sorry, I lost my place for a moment. Could you say that again?';
   await write(AGENT, 'interview.message_added', { role: 'assistant', toolCalls: 0 }, (db) =>
-    store.addMessage(db, { ...base, role: 'assistant', content: 'Sorry, I lost my place for a moment. Could you say that again?', visible: true }),
+    store.addMessage(db, { ...base, role: 'assistant', content: text, visible: true }),
   );
-  return { finished: false };
+  return { finished: await finishIfComplete(ports, caseAccess.id) };
 }

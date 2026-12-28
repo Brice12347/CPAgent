@@ -1,0 +1,80 @@
+.frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+/*
+ * A faint cool light from above gives the page depth. It lies over the sticky bar rather than under
+ * it, so the bar's solid background never cuts the light into a band, and it scrolls away with the
+ * top of the page.
+ */
+.frame::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: min(70vh, 640px);
+  background: radial-gradient(ellipse 70% 60% at 50% -12%, rgba(139, 140, 248, 0.07), transparent 70%);
+  pointer-events: none;
+}
+
+/* Demo mode is marked plainly, so synthetic data is never mistaken for a real return. */
+.demo {
+  padding: 6px var(--gutter);
+  border-bottom: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 0 var(--gutter);
+  background: var(--bg);
+}
+
+/* Content scrolling up fades out below the bar instead of sliding under the status chip. */
+.bar::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 28px;
+  background: linear-gradient(180deg, var(--bg), rgba(14, 15, 17, 0));
+  pointer-events: none;
+}
+
+.wordmark {
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.status {
+  display: flex;
+  justify-content: center;
+}
+
+.end {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}

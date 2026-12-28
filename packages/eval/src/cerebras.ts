@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import Cerebras from '@cerebras/cerebras_cloud_sdk';
+import { withCerebrasRetry } from '@cpagent/llm-gateway/provider';
 
 /** The development key: CEREBRAS_API_KEY in the environment, or the gitignored .dev/cerebras.env. */
 export function cerebrasKey(): string {
@@ -14,8 +15,18 @@ export function cerebrasKey(): string {
   throw new Error('No Cerebras key: set CEREBRAS_API_KEY or fill in .dev/cerebras.env');
 }
 
-/** Retries generously: the evaluation makes many calls and may meet rate limits. */
-export const cerebrasClient = (apiKey: string) => new Cerebras({ apiKey, timeout: 90_000, maxRetries: 6 });
+/** SDK retries are off: retries go through withCerebrasRetry, which waits visibly. */
+export const cerebrasClient = (apiKey: string) => new Cerebras({ apiKey, timeout: 90_000, maxRetries: 0 });
+
+/**
+ * The evaluation sits out even the hourly rate limit, since a run is unattended, but says so
+ * instead of appearing to hang.
+ */
+export const EVAL_RETRY = {
+  maxRetries: 6,
+  maxRateLimitWaitMs: 65 * 60_000,
+  onRateLimitWait: (ms: number) => console.error(`[rate limit ${new Date().toISOString()}] Cerebras asked to wait ${Math.round(ms / 1000)}s; waiting.`),
+};
 
 export type CerebrasClient = ReturnType<typeof cerebrasClient>;
 
@@ -26,7 +37,7 @@ export async function complete(
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
   extra: Record<string, unknown> = {},
 ): Promise<{ text: string; promptTokens: number; completionTokens: number }> {
-  const res = await client.chat.completions.create({ model, messages, stream: false, ...extra } as never);
+  const res = await withCerebrasRetry(() => client.chat.completions.create({ model, messages, stream: false, ...extra } as never), EVAL_RETRY);
   const r = res as unknown as { choices?: Array<{ message?: { content?: string | null } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
   return {
     text: r.choices?.[0]?.message?.content?.trim() ?? '',

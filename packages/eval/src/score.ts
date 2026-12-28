@@ -17,6 +17,13 @@ export type RunResult = {
   /** Client messages the chat refused (the simulated client typed an identifier or a date). */
   refusedClientMessages: number;
   error: string | null;
+  /** Every raw model reply in the interview, for diagnosis. Synthetic data only. */
+  completions: Array<{ content: string | null; reasoningChars: number; toolCalls: string[]; promptTokens: number }>;
+  /**
+   * The exact request behind every garbled or empty reply, so the failure can be replayed
+   * (npm run replay). Synthetic data only.
+   */
+  failedRequests: Array<{ completion: number; content: string | null; request: { messages: unknown[]; tools: unknown[] } }>;
   tokens: { agentPrompt: number; agentCompletion: number; simulator: number; judge: number };
 };
 

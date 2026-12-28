@@ -57,11 +57,8 @@ export function buildApp(deps: InterviewDeps): FastifyInstance {
     const facts = Object.fromEntries((await ports.listFacts(c.id)).map((f) => [f.key, f.value]));
     const identifiers = await ports.listIdentifiers(c.id);
     const remaining = interview.remainingItems(facts, identifiers);
-    const stillMissing = (kind: string, subject: string) =>
-      !identifiers.some((i) => i.subject === subject && (i.kind === kind || (kind === 'ssn' && i.kind === 'itin') || (kind === 'itin' && i.kind === 'ssn')));
-    const actions: interview.UiAction[] = (await store.identifierRequests(c.id))
-      .filter((r) => stillMissing(r.kind, r.subject))
-      .map((r) => ({ type: 'secure_identifier', kind: vault.PutIdentifierRequest.shape.kind.parse(r.kind), subject: r.subject, label: r.label }));
+    // A secure field for every identifier still needed, decided by the checklist, not the model.
+    const actions: interview.UiAction[] = remaining.missingIdentifiers.map((r) => ({ type: 'secure_identifier', kind: r.kind, subject: r.subject, label: r.label }));
     if (c.status === 'submitted' || c.status === 'in_review' || c.status === 'closed') actions.push({ type: 'finished' });
     return interview.InterviewState.parse({
       caseId: c.id,
@@ -129,8 +126,9 @@ export function buildApp(deps: InterviewDeps): FastifyInstance {
   /** The client's screen calls this after saving an identifier in the vault's secure field. */
   app.post('/cases/:caseId/interview/identifier-saved', { preHandler: guard.user(['client']) }, async (req) => {
     const { kind, subject } = IdentifierSaved.parse(req.body);
-    const placeholder = `${kind}:${subject}`;
-    return turn(userPrincipal(req), CaseParams.parse(req.params).caseId, null, `(The client saved ${placeholder} in the secure field.)`);
+    const label = interview.IDENTIFIER_REQUIREMENTS.find((r) => r.subject === subject && (r.kind === kind || (kind === 'itin' && r.kind === 'ssn')))?.label ?? `${kind} for ${subject}`;
+    const note = `(Secure field: the client has saved the ${label}. You never see the value. Do not ask for it again; continue with the next item.)`;
+    return turn(userPrincipal(req), CaseParams.parse(req.params).caseId, null, note);
   });
 
   app.get('/cases/:caseId/interview', { preHandler: guard.user(['client', 'cpa']) }, async (req) => {

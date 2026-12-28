@@ -29,7 +29,8 @@ export function createSimulator(client: CerebrasClient, model: string, profile: 
   return {
     tokens,
     async reply(messages, opts) {
-      const convo = messages.map((m) => ({ role: m.role === 'agent' ? ('user' as const) : ('assistant' as const), content: m.text }));
+      // The simulated client needs only the recent conversation.
+      const convo = messages.slice(-16).map((m) => ({ role: m.role === 'agent' ? ('user' as const) : ('assistant' as const), content: m.text }));
       if (opts?.refused) {
         convo.push({ role: 'user', content: `(Your last message was not sent: ${opts.refused} Rephrase it without that.)` });
       }

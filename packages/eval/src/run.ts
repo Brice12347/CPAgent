@@ -1,12 +1,13 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { cerebrasProvider } from '@cpagent/llm-gateway/provider';
-import { cerebrasClient, cerebrasKey } from './cerebras.ts';
+import { EVAL_RETRY, cerebrasClient, cerebrasKey } from './cerebras.ts';
 import { runProfile } from './harness.ts';
 import { judgeRestraint } from './judge.ts';
 import { PROFILES } from './profiles.ts';
 import { score, type Score } from './score.ts';
 import { createSimulator } from './simulator.ts';
+import { startWatchdog } from './watchdog.ts';
 
 /**
  * Runs the evaluation suite against Cerebras. Synthetic profiles only.
@@ -17,6 +18,8 @@ const { values } = parseArgs({
   options: {
     profile: { type: 'string', multiple: true },
     model: { type: 'string', default: 'gpt-oss-120b' },
+    temperature: { type: 'string' },
+    effort: { type: 'string' },
     'client-model': { type: 'string', default: 'gpt-oss-120b' },
     'judge-model': { type: 'string', default: 'gpt-oss-120b' },
     'max-turns': { type: 'string', default: '45' },
@@ -30,9 +33,17 @@ if (selected.length === 0) {
   process.exit(1);
 }
 
+startWatchdog();
 const apiKey = cerebrasKey();
 const client = cerebrasClient(apiKey);
-const provider = cerebrasProvider({ apiKey, model: values.model!, maxRetries: 6, timeoutMs: 90_000 });
+const provider = cerebrasProvider({
+  apiKey,
+  model: values.model!,
+  ...EVAL_RETRY,
+  timeoutMs: 90_000,
+  temperature: values.temperature !== undefined ? Number(values.temperature) : undefined,
+  reasoningEffort: values.effort as 'low' | 'medium' | 'high' | undefined,
+});
 const scores: Array<Score & { run: Awaited<ReturnType<typeof runProfile>> }> = [];
 
 for (const profile of selected) {
