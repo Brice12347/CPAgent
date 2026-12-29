@@ -1,0 +1,145 @@
+/* The detailed summary: one sheet to read from top to bottom, on screen or on paper. */
+
+.paper {
+  display: grid;
+  gap: 28px;
+  max-width: 860px;
+  margin-inline: auto;
+  padding: 28px clamp(16px, 5vw, 48px) 44px;
+  border-radius: var(--radius-paper);
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(16, 38, 63, 0.1);
+}
+.paper p {
+  max-width: 75ch;
+}
+.paper header {
+  display: grid;
+  gap: 6px;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.tools a {
+  color: var(--sky);
+}
+.result {
+  font-weight: 600;
+}
+
+.section {
+  display: grid;
+  gap: 8px;
+}
+.section h2 {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--edge);
+}
+.section h3 {
+  padding-top: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.items > li {
+  display: grid;
+  gap: 2px;
+  padding: 7px 0;
+}
+.items > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 0 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.line:first-child {
+  border-top: 0;
+}
+.line > div {
+  display: grid;
+  gap: 2px;
+}
+.line h4 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.number {
+  color: var(--muted);
+}
+.number,
+.amount,
+.values {
+  font-variant-numeric: tabular-nums;
+}
+.amount {
+  font-weight: 600;
+  text-align: right;
+}
+.values {
+  display: grid;
+  gap: 1px;
+}
+.values > li {
+  max-width: 75ch;
+}
+
+@media (max-width: 620px) {
+  .line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .line > div {
+    grid-area: 2 / 1 / auto / -1;
+  }
+}
+
+@media print {
+  /* Browsers break blocks well over pages, and grids badly. */
+  .paper,
+  .section {
+    display: block;
+  }
+  .paper {
+    max-width: none;
+    padding: 0;
+    box-shadow: none;
+    font-size: 9pt;
+    line-height: 1.35;
+  }
+  .section {
+    padding-top: 14pt;
+  }
+  .items > li,
+  .line {
+    padding: 4pt 0;
+  }
+  .paper h2 {
+    font-size: 12pt;
+  }
+  .paper h3,
+  .paper h4 {
+    font-size: 9pt;
+  }
+  .paper p,
+  .values > li {
+    max-width: none;
+  }
+  .tools {
+    display: none;
+  }
+  .section h2,
+  .section h3 {
+    break-after: avoid;
+  }
+  .line,
+  .items > li {
+    break-inside: avoid;
+  }
+}

@@ -179,5 +179,8 @@ export function buildApp(deps: InterviewDeps): FastifyInstance {
     return (await loadChecklist(ports, store, c.id)).notes;
   });
 
+  /** The same for the summary service, which records who reads the summary. */
+  app.get('/internal/cases/:caseId/notes', { preHandler: guard.service(['summary']) }, async (req): Promise<interview.InterviewNote[]> => (await loadChecklist(ports, store, CaseParams.parse(req.params).caseId)).notes);
+
   return app;
 }

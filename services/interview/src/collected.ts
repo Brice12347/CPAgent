@@ -1,5 +1,7 @@
 import { interview, type vault } from '@cpagent/contracts';
 
+const { capitalized } = interview;
+
 /** What the client sees in place of a value they could not give. */
 const LEFT_FOR_CPA = 'Left for your CPA';
 
@@ -69,14 +71,6 @@ function groupOf({ key, index }: interview.ApplicableFact, facts: interview.Fact
 
 /** Names and places, where every word is capitalized. */
 const PROPER = /\.(?:first_name|last_name|street|city|employer_name|payer)$/;
-
-/**
- * How a name typed in lower case is shown: "los angeles" as "Los Angeles", "o'brien" as "O'Brien".
- * Any capital letter means the client chose the spelling (McDonald, eBay), so it stays. The recorded
- * fact keeps the client's own words.
- */
-const capitalized = (text: string): string =>
-  text !== text.toLowerCase() ? text : text.replace(/(?<=^|[\s(-]|(?<!\p{L})[od]['\u2019])\p{Ll}/gu, (letter) => letter.toUpperCase());
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 

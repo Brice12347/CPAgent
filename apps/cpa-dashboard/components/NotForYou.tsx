@@ -1,7 +1,7 @@
 import type { Person } from '../lib/person.ts';
 import { Shell } from './Shell.tsx';
 import { SignOut } from './SignOut.tsx';
-import { ui } from './ui.tsx';
+import ui from './ui.module.css';
 
 const TEXT: Record<Exclude<Person, 'cpa' | 'signed_out'>, { title: string; body: string }> = {
   client: { title: 'This side is for the CPA', body: 'You are signed in with a client account. Your interview and your tax forms are on the client site.' },

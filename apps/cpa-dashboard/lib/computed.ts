@@ -1,6 +1,6 @@
 import { labelOf } from './answers.ts';
 import type { AnswerGroup } from './answers.ts';
-import type { Computed, TaxLine } from './types.ts';
+import type { Computed, Summary, TaxLine } from './types.ts';
 
 /** The computed return in words. Every number on it comes from the tax engine: nothing is worked out here. */
 
@@ -13,14 +13,12 @@ const lineOf = (r: Computed, id: string) => r.lines.find((l) => l.id === id);
 export const assumed = (r: Computed) => r.toConfirm.filter((c) => c.assumed !== null);
 
 /** What comes out, and never without what it rests on. */
-export function outcome(r: Computed): string {
-  const back = lineOf(r, '1040.34')?.value ?? null;
-  const owed = lineOf(r, '1040.37')?.value ?? null;
-  if (r.status === 'incomplete' || back === null || owed === null) return 'The refund or the amount owed cannot be worked out yet.';
-  const result = back > 0 ? `Refund of ${dollars(back)}` : owed > 0 ? `Amount owed of ${dollars(owed)}` : 'No refund and nothing owed';
-  const n = assumed(r).length;
+export function resultText({ status, refund, owed, assumptions: n }: Summary['result']): string {
+  if (status === 'incomplete' || refund === null || owed === null) return 'The refund or the amount owed cannot be worked out yet.';
+  const result = refund > 0 ? `Refund of ${dollars(refund)}` : owed > 0 ? `Amount owed of ${dollars(owed)}` : 'No refund and nothing owed';
   return n === 0 ? `${result}.` : `${result}, if ${counted(n, 'assumption')} ${n === 1 ? 'holds' : 'hold'}.`;
 }
+export const outcome = (r: Computed): string => resultText({ status: r.status, refund: lineOf(r, '1040.34')?.value ?? null, owed: lineOf(r, '1040.37')?.value ?? null, assumptions: assumed(r).length });
 
 /** The headings of Form 1040, with the first line under each. */
 const PARTS: Array<[name: string, from: string]> = [['Income', '1a'], ['Tax and credits', '11b'], ['Payments and refundable credits', '25a'], ['Refund', '34'], ['Amount you owe', '37']];

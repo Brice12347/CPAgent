@@ -174,10 +174,12 @@ A reply can take a minute, because of the model's rate limit. The wait shows wha
     - What is missing is said once, above the lines, with how many lines stay empty because of it.
     - Each line shows its reason and its own assumptions. "Details" opens the question to confirm, the answers and lines it uses, and where the rule is published. Answers and lines are links.
     - Lines that are $0 or empty are counted under the table and shown on request. Empty is never written as $0.
+  - **Filled IRS forms** come once the interview is finished: Form 1040, and Schedule B when it is required, each its own file. Below each is the list of what is blank on it and why. A form opens like the original file does, after a line that says which private details it shows.
   - **Answers** are a table: item, answer, where it comes from. Every source is a control that opens the message or the box beside it, marks it with a ring and moves the focus there. "Back to the source" returns.
   - **A change** needs a value and a note on where it comes from. The earlier value stays, struck through, under the new one.
   - **The evidence panel** has two tabs, the conversation (read-only) and the tax forms. It stays in view and scrolls by itself. Below 980px it follows the record.
   - **A step** such as "Send it back" first says what it means for the client, and what CPAgent does not do. Closing is final, says so, and is the only red button there. If the return has moved on since the page was opened, nothing is changed and the page says so.
+- **Detailed summary** (`/cases/[caseId]/summary`), once the interview is finished: one sheet to read from top to bottom, or print. What the CPA has to act on comes first (flagged items, missing documents, open questions, suggestions) and fits on the first page. Then come the reason, values and sources of every line, the assumptions, and what is left out. On paper there is no bar and no button.
 - **Consent wording** (`/consent`): the active text as clients see it, and a form for a new version. Whether counsel approved it is a question with nothing chosen.
 
 ### Private things
@@ -189,7 +191,7 @@ A reply can take a minute, because of the model's rate limit. The wait shows wha
   - An SSN can take the place of an ITIN, and the other way round: a person has one taxpayer number. The vault checks that the old value is still the one the CPA saw.
   - The audit log records who entered a detail and when. The page says that, and that it does not show it itself.
   - The checks and their wording are shared with the client portal (`packages/web-kit/src/identifiers.ts`).
-- **The original file** shows the client's Social Security number. The page says so before the link appears. The file opens in its own tab, under a neutral name, and never becomes part of the page.
+- **The original file** shows the client's Social Security number. The page says so before the link appears. The file opens in its own tab, under a neutral name, and never becomes part of the page. The filled IRS forms open the same way (`components/PrivateFile.tsx`, `lib/private-file.ts`).
 - The browser's title is the same on every page, because a client's name does not belong in the history.
 
 ### Rules

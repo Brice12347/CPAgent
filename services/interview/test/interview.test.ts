@@ -59,7 +59,8 @@ const ports: InterviewPorts = {
       status: 'active',
       supersedes: req.supersedes ?? null,
       recordedBy: { type: 'service', id: 'interview' },
-      createdAt: new Date().toISOString(),
+      // The database's clock, as in the case service: the Mac's can be a little ahead of the one in Docker, and the order of facts and notes counts.
+      createdAt: (await db.pool.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0]!.now.toISOString(),
     });
   },
   consentStatus: async () => consentStatus,
@@ -378,6 +379,10 @@ describe('interview', () => {
     expect(asCpa.json()).toContainEqual(expect.objectContaining({ kind: 'open_question', factKey: 'income.other_any' }));
     const asClient = await app.inject({ url: `/cases/${CASE}/interview/notes`, headers: await auth.asUser('client') });
     expect(asClient.statusCode).toBe(403);
+    // The summary service gets the same list, and nobody else does.
+    const internal = async (headers: Record<string, string>) => app.inject({ url: `/internal/cases/${CASE}/notes`, headers });
+    expect((await internal(await auth.asService('summary'))).json()).toEqual(asCpa.json());
+    for (const headers of [await auth.asService('documents'), await auth.asUser('cpa'), await auth.asUser('client'), {}]) expect((await internal(headers)).statusCode).toBeGreaterThanOrEqual(401);
   });
 
   it('finishes when the last answer completes the checklist', async () => {

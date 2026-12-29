@@ -3,12 +3,13 @@
 import { isBusy, notReadText } from '@cpagent/web-kit/forms.ts';
 import { useEffect, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { failureText } from '../lib/attention.ts';
+import { failureText } from '@cpagent/findings/attention.ts';
 import type { CaseFile, Collected, DocumentEntry, TaxForm } from '../lib/types.ts';
 import { documentStatus, documentTitle } from '../lib/wording.ts';
 import type { Shown } from './CaseView.tsx';
 import styles from './evidence.module.css';
 import { FormReview } from './FormReview.tsx';
+import { PrivateFile } from './PrivateFile.tsx';
 import { NotLoaded, Problem, When, focusOn, ui, useOpener } from './ui.tsx';
 import { useSend } from './useSend.ts';
 
@@ -99,25 +100,10 @@ export function EvidencePanel({ caseFile, collected, shown, readOnly, clientName
   );
 }
 
-/**
- * Renews the sign-in before the file is asked for. With one that has run out, Clerk would lead the
- * new tab over its own site first, and the file opens only from a link on this one.
- */
-function renewSignIn() {
-  const { Clerk } = window as { Clerk?: { session?: { getToken(o: { skipCache: boolean }): Promise<unknown> } | null } };
-  // If it fails, the tab says what to do.
-  Clerk?.session?.getToken({ skipCache: true }).catch(() => {});
-}
-
-/** React focuses only form controls by itself. */
-const focusLink = (link: HTMLAnchorElement | null) => link?.focus();
-
 function PaperCard({ entry, all, collected, taxYear, readOnly, marked }: { entry: DocumentEntry; all: DocumentEntry[]; collected: Collected[]; taxYear: number; readOnly: boolean; marked: string | null }) {
   const { doc, detail } = entry;
   const { send, busy, error } = useSend();
   const [removing, setRemoving] = useState(false);
-  const [warned, setWarned] = useState(false);
-  const fileOpener = useOpener(warned);
   const removeOpener = useOpener(removing);
   const known: TaxForm[] = all.flatMap((d) => (d.detail.ok ? d.detail.data.forms : []));
   const gone = doc.status === 'rejected';
@@ -141,34 +127,9 @@ function PaperCard({ entry, all, collected, taxYear, readOnly, marked }: { entry
       </header>
       {scanned ? (
         <div className={styles.file}>
-          {warned ? (
-            <div role="group" aria-label="Open the original file">
-              <p>
-                <strong>The file shows the client&apos;s Social Security number.</strong> It opens in a new tab, and the audit log records it. CPAgent keeps no copy on this computer. Close the tab when you are done, and mind who can see your screen.
-              </p>
-              <div className={ui.buttons}>
-                {/* A plain link in its own tab: the file never becomes part of this page. */}
-                <a className={ui.secondary} href={`/api/documents/${doc.id}/file`} target="_blank" rel="noopener noreferrer" ref={focusLink} onClick={() => setTimeout(() => setWarned(false), 0)}>
-                  Open the file
-                </a>
-                <button type="button" className={ui.quiet} onClick={() => setWarned(false)}>
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              ref={fileOpener}
-              type="button"
-              className={ui.quiet}
-              onClick={() => {
-                renewSignIn();
-                setWarned(true);
-              }}
-            >
-              Open the original file
-            </button>
-          )}
+          <PrivateFile href={`/api/documents/${doc.id}/file`} label="Open the original file" action="Open the file">
+            <strong>The file shows the client&apos;s Social Security number.</strong> It opens in a new tab, and the audit log records it. CPAgent keeps no copy on this computer. Close the tab when you are done, and mind who can see your screen.
+          </PrivateFile>
         </div>
       ) : null}
 

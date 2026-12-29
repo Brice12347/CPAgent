@@ -71,3 +71,14 @@
   width: 100%;
   padding: 24px var(--inset) 64px;
 }
+
+/* On paper there is only the page itself. */
+@media print {
+  .demo,
+  .bar {
+    display: none;
+  }
+  .main {
+    padding: 0;
+  }
+}

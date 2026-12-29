@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [identity, audit, case, vault, consent, llm-gateway, interview, documents, tax-engine]
+        service: [identity, audit, case, vault, consent, llm-gateway, interview, documents, tax-engine, forms, summary]
     steps:
       - uses: actions/checkout@v5
       - name: Build image

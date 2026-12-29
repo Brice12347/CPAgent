@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attentionOf } from '../lib/attention.ts';
+import { attentionOf } from '@cpagent/findings/attention.ts';
 import { demoCase, demoOverview } from '../lib/demo-data.ts';
 import { entryProblem, privateRows } from '../lib/private.ts';
 import type { CaseFile, Identifier } from '../lib/types.ts';

@@ -9,6 +9,8 @@ export const SERVICES = {
   interview: 4107,
   documents: 4108,
   'tax-engine': 4109,
+  forms: 4110,
+  summary: 4111,
 } as const;
 
 export type ServiceName = keyof typeof SERVICES;

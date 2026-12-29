@@ -189,7 +189,7 @@ export function computeReturn(year: YearRules, record: cases.CaseRecord): tax.Co
   /** A line that is zero because the client said there is no other income. */
   const noOther = (line: string, section: string, assumes: ConfirmationId[], more: Array<Need | null> = []) =>
     put(line, {
-      rule: 'Zero: the client said there is no other income.',
+      rule: 'Zero: the answer on file is that there is no other income.',
       cite: [i1040(section)],
       facts: ['income.other_any'],
       needs: [community, otherIncome, ...more],
@@ -311,7 +311,7 @@ export function computeReturn(year: YearRules, record: cases.CaseRecord): tax.Co
   });
   total('18', ['16', '17'], 'Lines 16 and 17.');
   put('19', {
-    rule: 'Zero: the client said nobody qualifies as a dependent.',
+    rule: 'Zero: the answer on file is that nobody qualifies as a dependent.',
     cite: [i1040('Line 19')],
     facts: ['dependents.any'],
     needs: [dependents],
@@ -345,7 +345,7 @@ export function computeReturn(year: YearRules, record: cases.CaseRecord): tax.Co
     value: () => 0,
   });
   total('24a', ['22', '23'], 'Lines 22 and 23.');
-  put('24b', { rule: 'Zero: the client said there is no other income, so no farmland was sold.', cite: [i1040('Line 24b')], facts: ['income.other_any'], needs: [otherIncome], value: () => 0 });
+  put('24b', { rule: 'Zero: the answer on file is that there is no other income, so no farmland was sold.', cite: [i1040('Line 24b')], facts: ['income.other_any'], needs: [otherIncome], value: () => 0 });
   total('24c', ['24a', '24b'], 'Lines 24a and 24b.');
 
   // ---- Payments ----
@@ -376,7 +376,7 @@ export function computeReturn(year: YearRules, record: cases.CaseRecord): tax.Co
   });
   total('25d', ['25a', '25b', '25c'], 'Lines 25a through 25c.');
   put('26', {
-    rule: 'Zero: the client said there were no estimated tax payments.',
+    rule: 'Zero: the answer on file is that there were no estimated tax payments.',
     cite: [i1040('Line 26')],
     facts: ['payments.estimated_any'],
     needs: [unlessNo(answers.estimated, 'estimated_payments', 'The client made estimated tax payments. Their dates and amounts are needed.', 'payments.estimated_any')],
@@ -407,7 +407,7 @@ export function computeReturn(year: YearRules, record: cases.CaseRecord): tax.Co
     assumes: noCredit?.childless ? ['eic_child'] : [],
     value: () => 0,
   });
-  put('28', { rule: 'Zero: the client said nobody qualifies as a dependent.', cite: [i1040('Line 28')], facts: ['dependents.any'], needs: [dependents], value: () => 0 });
+  put('28', { rule: 'Zero: the answer on file is that nobody qualifies as a dependent.', cite: [i1040('Line 28')], facts: ['dependents.any'], needs: [dependents], value: () => 0 });
   for (const line of ['29', '30']) {
     put(line, { rule: 'Zero: nothing for this credit is recorded.', cite: [i1040(`Line ${line}`)], needs: [dependents], assumes: ['refundable_credits'], value: () => 0 });
   }

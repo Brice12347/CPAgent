@@ -151,6 +151,16 @@ CPAgent now works out the lines of Form 1040 that follow from the facts collecte
 
 **33. Do you round to whole dollars?** Today: yes. Cents are added up first, and only the total is rounded.
 
+**34. Should a line that is $0 show a 0 on the filled form, or stay blank?** Today: blank, except on the main totals (lines 9, 11a, 11b, 15, 16, 18, 22, 24a, 24c and 33).
+
+**35. Is one PDF for each form fine, or do you want them in one file?** Today: Form 1040 and Schedule B are two files, which can both still be edited.
+
+**36. Do you want your name, firm, PTIN and EIN filled in under "Paid Preparer Use Only"?** Today that part stays blank.
+
+**37. Is the order of the summary right for you?** Today: flagged items, missing documents, open questions and suggestions on the first page, then how each line was filled in, then what to confirm. This is question 22 with something to look at.
+
+**38. Is a summary of about eight printed pages too long?** Most of it is the reason and source of each line. A short version could leave out the lines that only add up others.
+
 ## Answered
 
 None yet.

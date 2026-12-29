@@ -21,7 +21,7 @@ export const confirmations = (y: YearRules) =>
     other_wages: {
       statement: 'There are no wages, tips or taxable benefits beyond box 1 of the W-2s.',
       question: 'Were there unreported or allocated tips (W-2 box 8), dependent care benefits (box 10), employer adoption benefits, Medicaid waiver payments, household wages or wages without a W-2?',
-      assumed: 'None. The client said there is no other income, but the question does not name these.',
+      assumed: 'None. The answer on file is that there is no other income, but the question does not name these.',
       ifWrong: 'Income and tax go up.',
     },
     community_property: {
@@ -51,7 +51,7 @@ export const confirmations = (y: YearRules) =>
     other_income: {
       statement: 'There is no retirement, Social Security or other income.',
       question: 'Was there any Social Security, IRA or pension payment (rollovers included), state tax refund, alimony, prize, cancelled debt or other income?',
-      assumed: 'None. The client said there is no other income, but the question does not name all of these.',
+      assumed: 'None. The answer on file is that there is no other income, but the question does not name all of these.',
       ifWrong: 'Income and tax usually go up.',
     },
     capital_gain_distributions: {
@@ -144,13 +144,13 @@ export const confirmations = (y: YearRules) =>
     applied_from_2025: {
       statement: 'No part of the 2025 refund was applied to 2026.',
       question: 'Was part of the 2025 refund applied to 2026?',
-      assumed: 'No. The client said there were no estimated payments, but the question does not name this.',
+      assumed: 'No. The answer on file is that there were no estimated payments, but the question does not name this.',
       ifWrong: 'The refund goes up, or the amount owed goes down.',
     },
     eic_child: {
       statement: 'No child lived with the client for more than half of 2026.',
       question: 'Did a child live with the client for more than half of 2026, even one claimed by someone else?',
-      assumed: 'No: the client said nobody qualifies as a dependent.',
+      assumed: 'No: the answer on file is that nobody qualifies as a dependent.',
       ifWrong: 'The client may qualify for the earned income credit.',
     },
     refundable_credits: {

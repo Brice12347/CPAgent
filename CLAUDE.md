@@ -24,8 +24,8 @@ Node 26 runs the TypeScript sources directly, so there is no build step. Tests n
 npm install
 npm run db:up                  # local Postgres on localhost:5433 (docker compose)
 npm run setup:dev              # one time: writes services/*/.env and .dev/ (--auth=clerk for the Clerk dev instance)
-npm run dev                    # run every service with restart on change (ports 4101-4109)
-node scripts/dev-add-documents.ts --service=tax-engine   # adds a newer service to an older local setup; only adds, never replaces keys
+npm run dev                    # run every service with restart on change (ports 4101-4111)
+node scripts/dev-add-documents.ts --service=summary   # or tax-engine, or forms: adds a newer service to an older local setup; only adds, never replaces keys
 node scripts/dev-sample-forms.ts   # made-up tax forms to upload, in .dev/sample-forms (the stand-in reader knows only these)
 node scripts/smoke.ts          # end-to-end flow against running services; needs a fresh database
 npm run typecheck              # tsc over the whole repository
@@ -39,7 +39,7 @@ PORTAL_DEMO=1 npm run dev -w @cpagent/cpa-dashboard       # CPA dashboard on :30
 
 The client portal (`apps/client-portal`) follows `docs/DESIGN.md`. It has three routes only. `/` shows signed-out visitors the landing page, and steps signed-in clients through join, consent and the interview. `/welcome` always shows the landing page, and the CPAgent name in the top bar leads there. `/sign-in` is where "Get started" leads. In the interview, SSNs, dates of birth and bank numbers are entered under "Private details" at the top of the page, never in the chat; use that name in all client-facing text and in the agent's prompt. Its `app/api` routes are a server-side proxy to the services.
 
-The CPA dashboard (`apps/cpa-dashboard`) is a separate app for the CPA: clients and invitations (`/`), one return with its computed Form 1040 lines (`/cases/[caseId]`) and the consent wording (`/consent`). Code both apps need, the proxy checks above all, lives in `packages/web-kit` and must not be copied into an app.
+The CPA dashboard (`apps/cpa-dashboard`) is a separate app for the CPA: clients and invitations (`/`), one return with its computed Form 1040 lines and the filled IRS forms (`/cases/[caseId]`), its detailed summary to read or print (`/cases/[caseId]/summary`) and the consent wording (`/consent`). Code both apps need, the proxy checks above all, lives in `packages/web-kit` and must not be copied into an app.
 
 Terraform has no local install here. Run it through Docker:
 
@@ -56,6 +56,7 @@ Deployment steps are in `docs/setup/azure-deploy.md`. Clerk setup is in `docs/se
 - **Layout.** npm workspaces:
   - `packages/contracts`: zod schemas for every service's requests and responses.
   - `packages/service-kit`: shared server code.
+  - `packages/findings`: the rules for what in a return needs the CPA. The dashboard's list and the summary both use them, so they never disagree.
   - `services/<name>`: one deployable service each, with its own Postgres database.
 - **Services never share tables.** They call each other over HTTP:
   - Each service defines what it needs from others in `src/ports.ts`, as an interface with an HTTP implementation.
@@ -74,6 +75,10 @@ Deployment steps are in `docs/setup/azure-deploy.md`. Clerk setup is in `docs/se
 - **Identifiers.** `findIdentifiers` (`service-kit/src/sensitive.ts`) rejects anything that looks like an SSN, ITIN or bank number. It applies to facts and audit metadata, and the llm-gateway will use it too.
   - Real values go only to the vault service. It encrypts each one with its own data key, wrapped by a Key Vault key (a local key in development).
   - Everywhere else uses placeholders such as `[SSN:taxpayer]`.
+- **IRS forms.** `services/forms` fills the official PDFs in `services/forms/templates/<year>`, one map of field names per year (`src/years`). It asks the vault for real values only while it makes a file, and stores nothing.
+  - What stays blank is always listed with the reason. Text is never cut off or partly filled in.
+  - A new version of an IRS form needs its field map checked by eye: write each line's number into its own field and look at the page.
+- **Summary.** `services/summary` puts the detailed summary together from recorded data by fixed rules, when it is asked for. No model writes any of it, and it is not stored.
 - **TypeScript rules** (required by Node type stripping, enforced by `erasableSyntaxOnly`):
   - No enums, namespaces or constructor parameter properties.
   - Import local files with the `.ts` extension.

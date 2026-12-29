@@ -578,6 +578,18 @@ describe('when something fails on the way', () => {
   });
 });
 
+describe('what the summary is made from', () => {
+  it('is every document with what was read from it, for the summary service only', async () => {
+    const doc = await t.ready(w2());
+    await review(doc);
+    const ask = async (as: string) => t.app.inject({ url: `/internal/cases/${t.caseId}/documents`, headers: await t.auth.asService(as) });
+    const list = (await ask('summary')).json();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: doc.id, status: 'confirmed', forms: [{ decision: 'accepted', acceptedAt: expect.any(String) }] });
+    for (const other of ['interview', 'forms', 'case']) expect((await ask(other)).statusCode).toBe(403);
+  });
+});
+
 describe('what the interview waits for', () => {
   const waiting = async (as = 'interview') => (await t.app.inject({ url: `/internal/cases/${t.caseId}/waiting`, headers: await t.auth.asService(as) })).json();
 

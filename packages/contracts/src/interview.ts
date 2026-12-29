@@ -96,6 +96,14 @@ const COUNTED: Array<{ count: string; prefix: string }> = [
 
 const MAX_ITEMS = 20;
 
+/**
+ * How a name typed in lower case is shown: "los angeles" as "Los Angeles", "o'brien" as "O'Brien".
+ * Any capital letter means the client chose the spelling (McDonald, eBay), so it stays. The recorded
+ * fact keeps the client's own words.
+ */
+export const capitalized = (text: string): string =>
+  text !== text.toLowerCase() ? text : text.replace(/(?<=^|[\s(-]|(?<!\p{L})[od]['\u2019])\p{Ll}/gu, (letter) => letter.toUpperCase());
+
 /** Finds the catalog entry for a concrete key such as income.w2[1].wages. */
 export function definitionFor(key: string): FactDefinition | undefined {
   const generic = key.replace(/\[\d+\]/g, '[i]');

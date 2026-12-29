@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { answerGroups, loaded, missingAnswers } from '../lib/answers.ts';
-import { attentionOf, missingParts } from '../lib/attention.ts';
+import { attentionOf, missingParts } from '@cpagent/findings/attention.ts';
 import { demoCase, demoOverview } from '../lib/demo-data.ts';
 import type { CaseFile } from '../lib/types.ts';
 
@@ -101,8 +101,8 @@ describe('attentionOf', () => {
     wages.createdAt = NOW.toISOString();
     expect(kinds(file)).not.toContain('Two different values');
     expect(attentionOf(file, NOW).find((i) => i.what === 'Settled by you')).toMatchObject({ group: 'check' });
-    // Recorded before the form was decided on, it says nothing about the form.
-    for (const d of file.documents.data) if (d.detail.ok) d.detail.data.updatedAt = new Date(NOW.getTime() + 60_000).toISOString();
+    // Recorded before the form was accepted, it says nothing about the form.
+    for (const d of file.documents.data) if (d.detail.ok) for (const f of d.detail.data.forms) f.acceptedAt = new Date(NOW.getTime() + 60_000).toISOString();
     expect(kinds(file)).toContain('Two different values');
   });
 

@@ -77,6 +77,12 @@ export const Fact = z.object({
 });
 export type Fact = z.infer<typeof Fact>;
 
+/** Whether two readings of a case found the same active facts. A changed fact has a new id. */
+export function sameFacts(a: readonly Fact[], b: readonly Fact[]): boolean {
+  const ids = (facts: readonly Fact[]) => facts.filter((f) => f.status === 'active').map((f) => f.id).sort().join();
+  return ids(a) === ids(b);
+}
+
 // ---- Forms from documents ----
 
 /** A place for one form, for example income.w2[0]. */

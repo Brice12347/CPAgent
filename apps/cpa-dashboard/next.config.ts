@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
   // Do not write AGENTS.md files into the app.
   agentRules: false,
   experimental: { agentUpgrade: false },
-  transpilePackages: ['@cpagent/contracts', '@cpagent/web-kit'],
+  transpilePackages: ['@cpagent/contracts', '@cpagent/findings', '@cpagent/web-kit'],
   async headers() {
     return [
       { source: '/:path*', headers: [...securityHeaders, { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'none'; form-action 'self'" }] },

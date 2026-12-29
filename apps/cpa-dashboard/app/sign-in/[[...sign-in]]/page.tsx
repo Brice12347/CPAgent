@@ -1,7 +1,7 @@
 import { SignIn } from '@clerk/nextjs';
 import { isDemo } from '@cpagent/web-kit/demo.ts';
 import { Shell } from '../../../components/Shell.tsx';
-import { ui } from '../../../components/ui.tsx';
+import ui from '../../../components/ui.module.css';
 import { clerkAppearance } from './appearance.ts';
 
 /** Sign-in for the CPA. There is no sign-up here: a practice is set up once, and clients join on their own site. */

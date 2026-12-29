@@ -1,4 +1,5 @@
-import type { cases, consent, documents, identity, interview, tax, vault } from '@cpagent/contracts';
+import type { cases, consent, documents, forms, identity, interview, summary, tax, vault } from '@cpagent/contracts';
+import type { DocumentEntry, Evidence, Part } from '@cpagent/findings/types.ts';
 
 export type Case = cases.Case;
 export type CaseStatus = cases.CaseStatus;
@@ -16,13 +17,12 @@ export type TaxDocumentDetail = documents.DocumentDetail;
 export type TaxForm = documents.DocumentForm;
 export type TaxItem = documents.DocumentItem;
 export type Computed = tax.CaseReturn;
+export type Summary = summary.CaseSummary;
 export type TaxLine = tax.TaxLine;
+export type CaseForms = forms.CaseForms;
 export type Identifier = vault.IdentifierSummary;
 
-/** Something that was loaded, or the reason it was not. A failure is never shown as "nothing". */
-export type Part<T> = { ok: true; data: T } | { ok: false; error: string };
-
-export type DocumentEntry = { doc: TaxDocument; detail: Part<TaxDocumentDetail> };
+export type { DocumentEntry, Evidence, Part };
 
 export type Overview = {
   clients: Part<Client[]>;
@@ -42,10 +42,9 @@ export type CaseFile = {
   documents: Part<DocumentEntry[]>;
   /** The return the tax engine works out. Null before the client has started. */
   computed: Part<Computed | null>;
+  /** The official forms, filled in, and what stays blank on them. Null until the interview is finished. */
+  forms: Part<CaseForms | null>;
   identifiers: Part<Identifier[]>;
   consents: Part<Consent[]>;
   consentText: Part<ConsentText | null>;
 };
-
-/** Where a value or a note comes from, as a place on the page. */
-export type Evidence = { type: 'message'; id: string } | { type: 'document'; documentId: string; formId?: string; itemId?: string };

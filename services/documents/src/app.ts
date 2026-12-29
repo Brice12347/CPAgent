@@ -85,8 +85,8 @@ export function buildApp(deps: DocumentsDeps): FastifyInstance {
   };
 
   /** What the person sees. What is accepted, and where, is what the case says, not what this service remembers. */
-  async function detail(row: DocumentRow): Promise<documents.DocumentDetail> {
-    const [forms, situation, notRead] = await Promise.all([store.forms(row.id), situationOf(row.case_id), store.notRead(row.id)]);
+  async function detail(row: DocumentRow, asOfNow = situationOf(row.case_id)): Promise<documents.DocumentDetail> {
+    const [forms, situation, notRead] = await Promise.all([store.forms(row.id), asOfNow, store.notRead(row.id)]);
     const none = { flags: [] as documents.FormFlag[], resembles: [] as documents.LookAlike[] };
     return documents.DocumentDetail.parse({
       ...withStatus(row, forms, situation.record),
@@ -98,6 +98,7 @@ export function buildApp(deps: DocumentsDeps): FastifyInstance {
           id: f.id,
           kind: f.kind,
           decision: recorded ? 'accepted' : f.rejected ? 'rejected' : null,
+          ...(recorded ? { acceptedAt: recorded.createdAt } : {}),
           flags: [...f.flags, ...asked.flags],
           resembles: asked.resembles,
           identifiersSeen: f.identifiers_seen,
@@ -188,6 +189,15 @@ export function buildApp(deps: DocumentsDeps): FastifyInstance {
     const bytes = await storage.get(refOf(row));
     if (!bytes) throw new HttpError(404, 'file_not_found');
     return reply.header('content-type', row.media_type).header('content-disposition', 'attachment').send(bytes);
+  });
+
+  /** Every document with what was read from it, for the summary service, which records who reads the summary. */
+  app.get('/internal/cases/:caseId/documents', { preHandler: guard.service(['summary']) }, async (req): Promise<documents.DocumentDetail[]> => {
+    const { caseId } = CaseParams.parse(req.params);
+    const rows = await store.list(caseId);
+    // Asked for once, not for every document.
+    const situation = situationOf(caseId);
+    return (await Promise.all([situation, ...rows.map((row) => detail(row, situation))])).slice(1) as documents.DocumentDetail[];
   });
 
   /**

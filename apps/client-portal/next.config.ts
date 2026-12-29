@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
     // little more than our own limit (lib/documents.ts) lets the upload route refuse it instead.
     proxyClientMaxBodySize: '11mb',
   },
-  transpilePackages: ['@cpagent/contracts', '@cpagent/web-kit'],
+  transpilePackages: ['@cpagent/contracts', '@cpagent/findings', '@cpagent/web-kit'],
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },

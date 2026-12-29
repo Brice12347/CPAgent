@@ -1,7 +1,12 @@
-import { formTitle, isBusy, notReadText, shown } from '@cpagent/web-kit/forms.ts';
+import type { cases, documents } from '@cpagent/contracts';
+import { labelOf, loaded, missingAnswers, sourceOf, valueText } from './facts.ts';
+import { formTitle, isBusy, notReadText, shown } from './names.ts';
 import { privateRows } from './private.ts';
-import { labelOf, loaded, missingAnswers, sourceOf, valueText } from './answers.ts';
-import type { CaseFile, Evidence, Fact, TaxDocumentDetail, TaxForm } from './types.ts';
+import type { Evidence, Findable } from './types.ts';
+
+type Fact = cases.Fact;
+type TaxDocumentDetail = documents.DocumentDetail;
+type TaxForm = documents.DocumentForm;
 
 /**
  * What in a return needs the CPA. `decide` waits for a decision, `ask` is unresolved with the
@@ -90,13 +95,15 @@ function fromDocument(d: TaxDocumentDetail, active: ReadonlyMap<string, Fact> | 
     for (const i of f.items) {
       const where = `${i.label}, ${title}`;
       const fact = i.key ? active?.get(i.key) : undefined;
-      if (i.status === 'conflict' && i.value !== null && fact?.source.type === 'cpa' && fact.createdAt > d.updatedAt) {
-        // Recorded by the CPA after the form was decided on: they have seen both values.
+      if (i.status === 'conflict' && i.value !== null && fact?.source.type === 'cpa' && f.acceptedAt && Date.parse(fact.createdAt) > Date.parse(f.acceptedAt)) {
+        // Recorded by the CPA after the form was accepted: they have seen both values. The tax engine has the same rule.
         out.push({ id: i.id, group: 'check', what: 'Settled by you', text: `${where}: the form says ${shown(i.value)}, and you recorded ${valueText(fact.key, fact.value)}.`, evidence: at(f.id, i.id) });
       } else if (i.status === 'conflict' && i.value !== null) {
         out.push({ id: i.id, group: 'decide', what: 'Two different values', text: `${where}: the form says ${shown(i.value)}, ${active === null ? 'and the answer on file is another one, but the answers could not be loaded' : `on file is ${fact ? valueText(fact.key, fact.value) : 'nothing'}`}.`, evidence: at(f.id, i.id), ...(i.key && active ? { fill: i.key } : {}) });
       } else if ((i.status === 'missing' || i.status === 'rejected') && i.key && !fact) {
         out.push({ id: i.id, group: 'ask', what: 'Box without a value', text: `${where}: ${i.status === 'missing' ? 'could not be read' : 'was read wrong and left out'}${active ? ', and nobody has given it' : '. The answers could not be loaded, so somebody may have given it'}.`, evidence: at(f.id, i.id), ...(active ? { fill: i.key } : {}) });
+      } else if (i.status === 'missing' && fact?.source.type === 'answer') {
+        out.push({ id: i.id, group: 'check', what: 'Not compared with the paper', text: `${where}: the box could not be read, so ${valueText(fact.key, fact.value)} rests on the chat alone.`, evidence: at(f.id, i.id) });
       } else if (i.status === 'recorded' && i.flags.includes('low_confidence')) {
         out.push({ id: i.id, group: 'check', what: 'Hard to read', text: `${where}: read as ${i.value === null ? 'nothing' : shown(i.value)}${i.confidence === null ? '' : `, ${Math.round(i.confidence * 100)}% certain`}.`, evidence: at(f.id, i.id) });
       }
@@ -107,7 +114,7 @@ function fromDocument(d: TaxDocumentDetail, active: ReadonlyMap<string, Fact> | 
 }
 
 /** The parts of a return that could not be loaded, so the list may be incomplete. */
-export function missingParts(file: CaseFile): string[] {
+export function missingParts(file: Findable): string[] {
   const parts: Array<[string, { ok: boolean }]> = [
     ['the notes from the interview', file.notes],
     ['the recorded answers', file.facts],
@@ -120,7 +127,7 @@ export function missingParts(file: CaseFile): string[] {
 }
 
 /** Everything that needs attention, the decisions first. */
-export function attentionOf(file: CaseFile, now: Date): Attention[] {
+export function attentionOf(file: Findable, now: Date): Attention[] {
   const facts = file.facts.ok ? file.facts.data : [];
   const active = new Map(facts.filter((f) => f.status === 'active').map((f) => [f.key, f]));
   const closed = file.case.status === 'closed';

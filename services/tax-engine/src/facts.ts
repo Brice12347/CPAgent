@@ -42,7 +42,7 @@ export function factReader({ facts, forms }: cases.CaseRecord) {
     const fact = active.get(key);
     if (!fact) return { ok: false, need: { id: `fact:${key}`, text: `Not recorded: ${label}.`, facts: [key] } };
     if (inConflict(fact)) {
-      return { ok: false, need: { id: `conflict:${key}`, text: `An accepted form shows something else than the recorded value: ${label}. Record the right one.`, facts: [key] } };
+      return { ok: false, need: { id: `conflict:${key}`, text: `An accepted form showed something else than the value on file: ${label}. Record the right one, even if it is on file by now.`, facts: [key] } };
     }
     const kind = type === 'yes_no' ? 'boolean' : type === 'money' || type === 'count' ? 'number' : 'string';
     const parsed = typeof fact.value === kind ? interview.parseFactValue(def, String(fact.value)) : { ok: false as const };

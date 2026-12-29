@@ -97,7 +97,7 @@ function create(): Store {
     wages: box('wages', 'Wages, tips, other compensation', 'W-2 box 1', 58420, { key: 'income.w2[0].wages', status: 'conflict', flags: ['conflict'] }),
     held: box('federal_withholding', 'Federal income tax withheld', 'W-2 box 2', 6115.32, { key: 'income.w2[0].federal_withholding', status: 'recorded', confidence: 0.71, flags: ['low_confidence'] }),
   };
-  const w2: TaxForm = { id: w2form, kind: 'w2', decision: 'accepted', flags: ['corrected_form'], resembles: [], identifiersSeen: ['taxpayer_id'], items: Object.values(boxes) };
+  const w2: TaxForm = { id: w2form, kind: 'w2', decision: 'accepted', acceptedAt: ago(3, 15), flags: ['corrected_form'], resembles: [], identifiersSeen: ['taxpayer_id'], items: Object.values(boxes) };
   const int: TaxForm = {
     id: newId(),
     kind: '1099_int',
@@ -288,6 +288,7 @@ export function demoCase(caseId: string): Part<CaseFile> {
     facts: ok(file.facts),
     documents: fails ? down : ok(docs),
     computed: fails ? down : computed(kase),
+    forms: fails ? down : kase.status === 'open' || kase.status === 'interviewing' ? ok(null) : { ok: false, error: kase.taxYear === demoReturn.taxYear ? 'not_in_demo' : 'tax_year_not_supported' },
     identifiers: fails ? down : ok(file.identifiers),
     consents: fails ? down : ok(file.consents),
     consentText: demoConsentText(),
@@ -388,6 +389,7 @@ export function demoReview(documentId: string, body: z.infer<typeof documents.Re
       }
     }
     form.decision = 'accepted';
+    form.acceptedAt = nowIso();
     form.flags = form.flags.filter((f) => f !== 'possible_duplicate' && f !== 'unclear_match');
     form.resembles = [];
   }

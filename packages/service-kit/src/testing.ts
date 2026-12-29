@@ -57,7 +57,7 @@ export async function createTestAuth(selfService: string, opts: { mfaClaim?: str
 
   const servicePrivate = new Map<string, string>();
   const servicePublic: Record<string, string> = {};
-  for (const name of ['identity', 'audit', 'case', 'vault', 'consent', 'interview', 'documents', 'forms']) {
+  for (const name of ['identity', 'audit', 'case', 'vault', 'consent', 'interview', 'documents', 'tax-engine', 'forms', 'summary']) {
     const kp = await generateKeyPair('EdDSA', { extractable: true });
     servicePrivate.set(name, await exportPKCS8(kp.privateKey));
     servicePublic[name] = await exportSPKI(kp.publicKey);

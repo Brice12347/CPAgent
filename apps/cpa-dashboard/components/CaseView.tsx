@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { activeFacts, answerGroups, loaded, missingAnswers } from '../lib/answers.ts';
-import { attentionOf, missingParts } from '../lib/attention.ts';
+import { attentionOf, missingParts } from '@cpagent/findings/attention.ts';
 import { stageName } from '../lib/moves.ts';
 import type { CaseFile, Evidence } from '../lib/types.ts';
 import { AnswerTable } from './AnswerTable.tsx';
@@ -12,6 +12,7 @@ import { ComputedReturn } from './ComputedReturn.tsx';
 import styles from './case.module.css';
 import { ConsentCard } from './ConsentCard.tsx';
 import { EvidencePanel } from './EvidencePanel.tsx';
+import { FilledForms } from './FilledForms.tsx';
 import { Moves } from './Moves.tsx';
 import { PrivateDetails } from './PrivateDetails.tsx';
 import { NotLoaded, When, ui } from './ui.tsx';
@@ -86,12 +87,14 @@ export function CaseView({ file, now }: { file: CaseFile; now: string }) {
       <nav className={styles.places} aria-label="In this return">
         <a href="#attention">Needs your attention</a>
         <a href="#computed">Computed return</a>
+        <a href="#forms">Filled IRS forms</a>
         <a href="#answers">Answers</a>
         <a href="#private">Private details</a>
         <a href="#consent">Consent</a>
         <a href="#evidence" className={styles.below}>
           Conversation and tax forms
         </a>
+        {kase.status === 'open' || kase.status === 'interviewing' ? null : <Link href={`/cases/${kase.id}/summary`}>Detailed summary to read or print</Link>}
       </nav>
 
       <div className={styles.columns}>
@@ -99,6 +102,7 @@ export function CaseView({ file, now }: { file: CaseFile; now: string }) {
           <AttentionList items={attention} gaps={gaps} status={kase.status} readOnly={readOnly} onShow={show} onFill={edit} onEnter={(key) => setWanted((w) => ({ key, n: (w?.n ?? 0) + 1 }))} />
 
           <ComputedReturn computed={file.computed} taxYear={kase.taxYear} status={kase.status} groups={facts.ok ? groups : null} decisions={attention.filter((a) => a.group === 'decide' && a.evidence?.type === 'document').length} readOnly={readOnly} onAnswer={goToAnswer} />
+          <FilledForms caseId={kase.id} forms={file.forms} taxYear={kase.taxYear} />
 
           <section id="answers" aria-labelledby="answers-title" className={styles.section}>
             <h2 id="answers-title" tabIndex={-1} className={ui.title}>

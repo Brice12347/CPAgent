@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { CaseView } from '../../../components/CaseView.tsx';
 import { NotForYou } from '../../../components/NotForYou.tsx';
 import { Shell } from '../../../components/Shell.tsx';
-import { ui } from '../../../components/ui.tsx';
+import ui from '../../../components/ui.module.css';
 import { loadCase, whoIsIt } from '../../../lib/load.ts';
 import { loadProblem } from '../../../lib/wording.ts';
 

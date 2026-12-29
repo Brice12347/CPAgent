@@ -64,7 +64,7 @@ Each module is a separate package and a separately deployed service. Names are w
 | `documents` | Upload, malware scanning, file-type checks and storage. Sends files to Document Intelligence and turns the extracted fields into proposed facts with confidence scores. Low-confidence values are flagged | Document metadata and extraction results |
 | `tax-engine` | Deterministic federal 1040 rules for each tax year. Turns facts into forms and line values, and records which rule produced each line and which facts it used. Also produces suggestions, but only when every eligibility condition is satisfied by recorded facts | Rules and tables for each tax year (code, not a database) |
 | `forms` | Turns the tax engine's output into a filled IRS PDF, or into an export format for a given tax software product | Generated files |
-| `summary` | Builds the CPA's detailed summary from structured data: reasoning per line, flagged items, missing documents, open questions and suggestions. A model may write the prose, but every fact in it comes from structured data | Summaries |
+| `summary` | Builds the CPA's detailed summary from structured data: reasoning per line, flagged items, missing documents, open questions and suggestions. As built, no model writes any of it: fixed rules put it together from structured data | Summaries |
 | `messaging` | In-app messages between CPA and client, plus the CPA's live view of an interview and the ability to step in | Message threads |
 | `audit` | Append-only log of who viewed or changed what | Audit events |
 

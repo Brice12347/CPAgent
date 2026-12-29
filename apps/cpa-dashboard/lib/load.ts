@@ -1,5 +1,5 @@
 import { auth } from '@clerk/nextjs/server';
-import { cases, consent, documents, identity, interview, tax, vault } from '@cpagent/contracts';
+import { cases, consent, documents, forms, identity, interview, summary, tax, vault } from '@cpagent/contracts';
 import { isDemo } from '@cpagent/web-kit/demo.ts';
 import { callService, errorCode } from '@cpagent/web-kit/services.ts';
 import type { ServiceName } from '@cpagent/web-kit/services.ts';
@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { demoCase, demoConsentText, demoOverview } from './demo-data.ts';
 import { personFrom } from './person.ts';
 import type { Person } from './person.ts';
-import type { CaseFile, ConsentText, DocumentEntry, Overview, Part } from './types.ts';
+import type { Summary, CaseFile, ConsentText, DocumentEntry, Overview, Part } from './types.ts';
 
 /**
  * Loads what a page shows, on the server. Each part stands alone: one that fails says so on the
@@ -59,18 +59,29 @@ export async function loadCase(caseId: string): Promise<Part<CaseFile>> {
   // The return first: without access to it, nothing else is asked for.
   const kase = await part('case', `/cases/${caseId}`, cases.Case);
   if (!kase.ok) return kase;
-  const [clients, state, notes, facts, docs, computed, identifiers, consents, consentText] = await Promise.all([
+  const [clients, state, notes, facts, docs, computed, filled, identifiers, consents, consentText] = await Promise.all([
     part('identity', '/clients', z.array(identity.UserSummary)),
     part('interview', `/cases/${caseId}/interview`, interview.InterviewState),
     part('interview', `/cases/${caseId}/interview/notes`, z.array(interview.InterviewNote)),
     part('case', `/cases/${caseId}/facts?history=true`, z.array(cases.Fact)),
     loadDocuments(caseId),
     kase.data.status === 'open' ? ({ ok: true, data: null } as const) : part('tax-engine', `/cases/${caseId}/return`, tax.CaseReturn),
+    kase.data.status === 'open' || kase.data.status === 'interviewing' ? ({ ok: true, data: null } as const) : part('forms', `/cases/${caseId}/forms`, forms.CaseForms),
     part('vault', `/cases/${caseId}/identifiers`, z.array(vault.IdentifierSummary)),
     part('consent', `/cases/${caseId}/consents`, z.array(consent.Consent)),
     loadConsentText(),
   ]);
   const found = clients.ok ? clients.data.find((c) => c.id === kase.data.clientUserId) : undefined;
   const client: CaseFile['client'] = clients.ok ? (found ? { ok: true, data: { displayName: found.displayName, email: found.email } } : { ok: false, error: 'client_not_found' }) : clients;
-  return { ok: true, data: { case: kase.data, client, interview: state, notes, facts, documents: docs, computed, identifiers, consents, consentText } };
+  return { ok: true, data: { case: kase.data, client, interview: state, notes, facts, documents: docs, computed, forms: filled, identifiers, consents, consentText } };
+}
+
+/** The detailed summary, with the client's name, or why it could not be loaded. */
+export async function loadSummary(caseId: string): Promise<Part<{ summary: Summary; client: string | null }>> {
+  if (isDemo()) return { ok: false, error: 'not_in_demo' };
+  const made = await part('summary', `/cases/${caseId}/summary`, summary.CaseSummary);
+  if (!made.ok) return made;
+  const [kase, clients] = await Promise.all([part('case', `/cases/${caseId}`, cases.Case), part('identity', '/clients', z.array(identity.UserSummary))]);
+  const client = kase.ok && clients.ok ? clients.data.find((c) => c.id === kase.data.clientUserId) : undefined;
+  return { ok: true, data: { summary: made.data, client: client?.displayName ?? null } };
 }

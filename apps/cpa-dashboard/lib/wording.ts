@@ -2,6 +2,8 @@ import type { TaxDocument, TaxDocumentDetail, TaxForm, TaxItem } from './types.t
 import { formTitle } from '@cpagent/web-kit/forms.ts';
 import { identifierProblems } from '@cpagent/web-kit/identifiers.ts';
 
+export { detailName } from '@cpagent/findings/private.ts';
+
 /** What the page says when something did not work, by the service's error code. */
 const PROBLEMS: Record<string, string> = {
   ...identifierProblems,
@@ -18,6 +20,9 @@ const PROBLEMS: Record<string, string> = {
   case_closed: 'This return is closed, so nothing in it can change.',
   case_not_accepting_facts: 'This return no longer takes changes.',
   case_changed: 'The answers have just changed. Look at the form again, then decide.',
+  interview_not_finished: 'The interview is not finished, so there is no form yet.',
+  form_not_needed: 'This return no longer needs this form. Reload the return to see its forms.',
+  tax_year_not_supported: 'CPAgent has no forms for this tax year.',
   fact_exists: 'This value has just changed. Look at the new one before you replace it.',
   nothing_to_supersede: 'This value has just changed. Look at it again.',
   identifier_not_allowed: 'This looks like it holds a Social Security or account number. Those belong only under Private details.',
@@ -101,22 +106,6 @@ export function formNotes(form: TaxForm, taxYear: number): string[] {
   };
   return form.flags.flatMap((f) => text[f] ?? []);
 }
-
-const DETAILS: Record<string, string> = {
-  ssn: 'Social Security number',
-  ssn_or_itin: 'Social Security number or ITIN',
-  itin: 'ITIN',
-  date_of_birth: 'Date of birth',
-  bank_routing: 'Routing number',
-  bank_account_type: 'Account type',
-  bank_account: 'Account number',
-};
-const WHOSE: Record<string, string> = { taxpayer: 'Taxpayer', spouse: 'Spouse', refund: 'Refund account' };
-export const detailName = (kind: string, subject: string) => `${WHOSE[subject] ?? subject}: ${DETAILS[kind] ?? kind}`;
-const DETAIL_ORDER = ['ssn', 'itin', 'date_of_birth', 'bank_routing', 'bank_account_type', 'bank_account'];
-const WHOSE_ORDER = ['taxpayer', 'spouse', 'refund'];
-export const byDetail = (a: { kind: string; subject: string }, b: { kind: string; subject: string }) =>
-  WHOSE_ORDER.indexOf(a.subject) - WHOSE_ORDER.indexOf(b.subject) || DETAIL_ORDER.indexOf(a.kind) - DETAIL_ORDER.indexOf(b.kind);
 
 /** A revealed value, spaced for reading aloud or typing over. */
 export function readable(kind: string, value: string): string {

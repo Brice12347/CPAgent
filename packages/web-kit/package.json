@@ -12,6 +12,7 @@
   "dependencies": {
     "@clerk/nextjs": "7.15.3",
     "@cpagent/contracts": "*",
+    "@cpagent/findings": "*",
     "zod": "^4.6.7"
   }
 }

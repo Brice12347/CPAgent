@@ -13,6 +13,7 @@
   "dependencies": {
     "@clerk/nextjs": "7.15.3",
     "@cpagent/contracts": "*",
+    "@cpagent/findings": "*",
     "@cpagent/web-kit": "*",
     "next": "16.5.3",
     "react": "19.3.1",

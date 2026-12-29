@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { loadProblem } from '../lib/wording.ts';
 import styles from './ui.module.css';
 
+/** For components that run in the browser. One rendered on the server gets no names from here: it imports ui.module.css itself. */
 export { styles as ui };
 
 const never = () => () => {};

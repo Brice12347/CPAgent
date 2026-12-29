@@ -94,6 +94,8 @@ export const DocumentForm = z.object({
   id: Uuid,
   kind: FormKind,
   decision: z.enum(['accepted', 'rejected']).nullable(),
+  /** When its values went into the case. Absent until it is accepted. */
+  acceptedAt: z.string().optional(),
   flags: z.array(FormFlag),
   /** What it could be the same as. With possible_duplicate or unclear_match, the person must say. */
   resembles: z.array(LookAlike),

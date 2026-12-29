@@ -1,5 +1,5 @@
-import { attentionTitles } from '../lib/attention.ts';
-import type { Attention, AttentionGroup } from '../lib/attention.ts';
+import { attentionTitles } from '@cpagent/findings/attention.ts';
+import type { Attention, AttentionGroup } from '@cpagent/findings/attention.ts';
 import type { CaseStatus, Evidence } from '../lib/types.ts';
 import styles from './case.module.css';
 import { ui } from './ui.tsx';

@@ -8,7 +8,7 @@ import { auth } from '@clerk/nextjs/server';
  * Request and response bodies carry client tax data, so nothing here logs them.
  */
 
-export type ServiceName = 'identity' | 'case' | 'consent' | 'vault' | 'interview' | 'documents' | 'tax-engine';
+export type ServiceName = 'identity' | 'case' | 'consent' | 'vault' | 'interview' | 'documents' | 'tax-engine' | 'forms' | 'summary';
 
 const URL_ENV: Record<ServiceName, string> = {
   identity: 'IDENTITY_URL',
@@ -18,6 +18,8 @@ const URL_ENV: Record<ServiceName, string> = {
   interview: 'INTERVIEW_URL',
   documents: 'DOCUMENTS_URL',
   'tax-engine': 'TAX_ENGINE_URL',
+  forms: 'FORMS_URL',
+  summary: 'SUMMARY_URL',
 };
 
 export type ServiceResult = { status: number; body: unknown };

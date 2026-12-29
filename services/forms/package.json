@@ -1,0 +1,17 @@
+{
+  "name": "@cpagent/forms",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cpagent/contracts": "*",
+    "@cpagent/service-kit": "*",
+    "fastify": "^5.12.10",
+    "pdf-lib": "^1.17.1",
+    "zod": "^4.6.7"
+  }
+}

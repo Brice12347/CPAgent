@@ -1,9 +1,10 @@
-import { interview } from '@cpagent/contracts';
-import { shown } from '@cpagent/web-kit/forms.ts';
-import type { Collected, DocumentEntry, Evidence, Fact, Message, TaxDocumentDetail, TaxForm } from './types.ts';
+import { labelOf, sourceOf, valueText } from '@cpagent/findings/facts.ts';
+import type { Source } from '@cpagent/findings/facts.ts';
+import type { Collected, Fact, Message, TaxDocumentDetail } from './types.ts';
 
-/** Where a value comes from, in words and as a place on the page. */
-export type Source = { kind: 'chat' | 'document' | 'cpa' | 'unknown'; text: string; at: string; evidence: Evidence | null; /** Not certain: the reader was less than 90% sure. */ unsure?: true };
+export { SURE, activeFacts, labelOf, loaded, missingAnswers, sourceOf, valueText } from '@cpagent/findings/facts.ts';
+export type { Source } from '@cpagent/findings/facts.ts';
+
 export type AnswerRow = {
   key: string;
   label: string;
@@ -16,61 +17,10 @@ export type AnswerRow = {
 };
 export type AnswerGroup = { id: string; name: string; rows: AnswerRow[] };
 
-/** The reader's limit for a sure value (services/documents). */
-export const SURE = 0.9;
-
 /** The client's list speaks to the client. Here the same groups are read by the CPA. */
 const GROUP_NAMES: Record<string, string> = { 'About you': 'Client', 'Your spouse': 'Spouse' };
 
-const LABELS: Record<string, string> = { 'income.w2_count': 'W-2 forms', 'income.interest_count': 'Accounts that paid interest', 'income.dividends_count': 'Accounts that paid dividends', 'address.street': 'Street', 'dependents.any': 'Dependents', 'income.other_any': 'Any other income', 'deductions.wants_to_itemize': 'Itemize deductions', 'payments.estimated_any': 'Paid estimated tax', 'refund.direct_deposit': 'Direct deposit of a refund' };
-/** A label for a fact that the client's own list does not have. */
-export function labelOf(key: string): string {
-  const def = interview.definitionFor(key);
-  const item = /\[(\d+)\]/.exec(key);
-  // What the catalog adds in brackets is written for the agent.
-  const label = LABELS[key] ?? def?.label.replace(/ \(.*\)$/, '') ?? key;
-  return item ? `${label} (item ${Number(item[1]) + 1})` : label;
-}
-
-/** A recorded value as text. */
-export function valueText(key: string, value: unknown): string {
-  const type = interview.definitionFor(key)?.type;
-  if (type === 'money' && typeof value === 'number') return shown(value);
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (type === 'choice') return String(value).replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
-  return typeof value === 'string' || typeof value === 'number' ? String(value) : JSON.stringify(value);
-}
-
 const sameWords = (onList: string | undefined, recorded: string) => (onList !== undefined && onList.toLowerCase() === recorded.toLowerCase() ? onList : recorded);
-
-export const loaded = (documents: readonly DocumentEntry[]): TaxDocumentDetail[] => documents.flatMap((d) => (d.detail.ok ? [d.detail.data] : []));
-
-/** The box a fact was read from. The fact names it as "W-2 box 1, page 1". */
-function boxOf(fact: Fact, details: readonly TaxDocumentDetail[]): { form?: TaxForm; itemId?: string } {
-  if (fact.source.type !== 'document') return {};
-  const { documentId, formId, field } = fact.source;
-  const doc = details.find((d) => d.id === documentId);
-  const form = doc?.forms.find((f) => (formId ? f.id === formId : f.items.some((i) => i.key === fact.key)));
-  const item = form?.items.find((i) => i.key === fact.key) ?? form?.items.find((i) => field === i.box || field.startsWith(`${i.box},`));
-  return { ...(form ? { form } : {}), ...(item ? { itemId: item.id } : {}) };
-}
-
-export function sourceOf(fact: Fact, messages: readonly Message[], details: readonly TaxDocumentDetail[]): Source {
-  const { source } = fact;
-  if (source.type === 'answer') {
-    const message = messages.find((m) => m.id === source.messageId);
-    return { kind: 'chat', text: 'Said in the chat', at: message?.createdAt ?? fact.createdAt, evidence: message ? { type: 'message', id: message.id } : null };
-  }
-  if (source.type === 'cpa') return { kind: 'cpa', text: `You: ${source.note}`, at: fact.createdAt, evidence: null };
-  const { form, itemId } = boxOf(fact, details);
-  return {
-    kind: 'document',
-    text: source.field,
-    at: fact.createdAt,
-    evidence: details.some((d) => d.id === source.documentId) ? { type: 'document', documentId: source.documentId, ...(form ? { formId: form.id } : {}), ...(itemId ? { itemId } : {}) } : null,
-    ...(source.confidence < SURE ? { unsure: true as const } : {}),
-  };
-}
 
 /**
  * The recorded answers in the order and groups the client sees, each with its source and what it
@@ -110,13 +60,4 @@ export function answerGroups(collected: readonly Collected[], facts: readonly Fa
   const rest = [...active.values()].filter((f) => !listed.has(f.key));
   if (rest.length > 0) groups.push({ id: 'rest', name: 'Also on file', rows: rest.map((f) => row(f.key, labelOf(f.key), f)) });
   return groups;
-}
-
-/** The facts that count now, by key. */
-export const activeFacts = (facts: readonly Fact[]): interview.FactMap => Object.fromEntries(facts.filter((f) => f.status === 'active').map((f) => [f.key, f.value]));
-
-/** What the interview would ask for and nobody has given, for the CPA to add. */
-export function missingAnswers(facts: readonly Fact[]): Array<{ key: string; label: string }> {
-  const map = activeFacts(facts);
-  return interview.applicableFacts(map).flatMap(({ key }) => (key in map ? [] : [{ key, label: labelOf(key) }]));
 }
