@@ -29,11 +29,17 @@ export function createStore(pool: Pool) {
   return {
     pool,
 
+    /**
+     * Retires what a new value takes the place of, and returns it. A person has one taxpayer
+     * number, so an ITIN takes the place of an SSN. Saves for the same subject wait for each other.
+     */
     async replaceActive(db: Queryable, caseId: string, kind: IdentifierKind, subject: string) {
-      await db.query(
-        `UPDATE identifiers SET status = 'replaced' WHERE case_id = $1 AND kind = $2 AND subject = $3 AND status = 'active'`,
-        [caseId, kind, subject],
+      await db.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`${caseId}/${subject}`]);
+      const { rows } = await db.query<{ id: string; kind: IdentifierKind }>(
+        `UPDATE identifiers SET status = 'replaced' WHERE case_id = $1 AND kind = ANY($2) AND subject = $3 AND status = 'active' RETURNING id, kind`,
+        [caseId, kind === 'ssn' || kind === 'itin' ? ['ssn', 'itin'] : [kind], subject],
       );
+      return rows;
     },
 
     async insert(

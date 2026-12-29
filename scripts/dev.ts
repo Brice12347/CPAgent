@@ -7,7 +7,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const children = SERVICE_NAMES.map((name) => {
   const child = spawn(
     process.execPath,
-    [`--env-file=services/${name}/.env`, '--watch', `services/${name}/src/main.ts`],
+    // The document reader's settings, if there are any: see docs/setup/azure-reader.md.
+    [`--env-file=services/${name}/.env`, ...(name === 'documents' ? ['--env-file-if-exists=.dev/azure.env'] : []), '--watch', `services/${name}/src/main.ts`],
     { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   const prefix = `[${name}]`.padEnd(11);

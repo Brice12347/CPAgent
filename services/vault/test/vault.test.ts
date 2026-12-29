@@ -76,6 +76,14 @@ describe('vault service', () => {
     expect(audit.events.at(-1)).toMatchObject({ action: 'vault.identifier_revealed', metadata: { reason: 'Review before filing' } });
   });
 
+  it('refuses a reason that holds a number, and says why, without revealing or recording it', async () => {
+    const before = audit.events.length;
+    const res = await app.inject({ method: 'POST', url: `/identifiers/${ssnId}/reveal`, headers: await auth.asUser('cpa'), payload: { reason: 'Compare with 123-45-6789' } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe('identifier_not_allowed');
+    expect(audit.events).toHaveLength(before);
+  });
+
   it('does not reveal anything when the audit log cannot be written', async () => {
     audit.failNext = true;
     const res = await app.inject({ method: 'POST', url: `/identifiers/${ssnId}/reveal`, headers: await auth.asService('forms'), payload: { reason: 'Fill Form 1040' } });
@@ -91,6 +99,36 @@ describe('vault service', () => {
     expect(list.json()[0].masked).toBe('***-**-6780');
     const old = await app.inject({ method: 'POST', url: `/identifiers/${ssnId}/reveal`, headers: await auth.asUser('cpa'), payload: { reason: 'check' } });
     expect(old.statusCode).toBe(404);
+  });
+
+  it('keeps one taxpayer number per person, an SSN or an ITIN', async () => {
+    const kinds = async () => (await app.inject({ url: `/cases/${CASE}/identifiers`, headers: await auth.asUser('cpa') })).json().filter((i: { subject: string }) => i.subject === 'spouse').map((i: { kind: string }) => i.kind);
+    await put('client', { kind: 'ssn', subject: 'spouse', value: '123-45-6781' });
+    await put('cpa', { kind: 'itin', subject: 'spouse', value: '912-70-1234' });
+    expect(await kinds()).toEqual(['itin']);
+    expect(audit.events.at(-1)).toMatchObject({ action: 'vault.identifier_stored', metadata: { kind: 'itin', subject: 'spouse', replaced: 'ssn' } });
+    await put('client', { kind: 'ssn', subject: 'spouse', value: '123-45-6781' });
+    expect(await kinds()).toEqual(['ssn']);
+    // A case from before this rule can hold both. The audit log then names both.
+    await db.pool.query(`UPDATE identifiers SET status = 'active' WHERE subject = 'spouse' AND kind = 'itin'`);
+    await put('cpa', { kind: 'itin', subject: 'spouse', value: '912-70-1234' });
+    expect(await kinds()).toEqual(['itin']);
+    expect(audit.events.at(-1)).toMatchObject({ metadata: { replaced: 'itin, ssn' } });
+  });
+
+  it('replaces only what the caller has seen, when it says what that is', async () => {
+    const save = async (value: string, replaces?: string | null) => put('cpa', { kind: 'bank_account', subject: 'refund', value, ...(replaces === undefined ? {} : { replaces }) });
+    const first = (await save('000123456789', null)).json();
+    expect(first.masked).toBe('****6789');
+    const stale = await save('000123456780', null);
+    expect([stale.statusCode, stale.json().error]).toEqual([409, 'identifier_changed']);
+    const second = (await save('000123456781', first.id)).json();
+    expect((await save('000123456782', first.id)).json().error).toBe('identifier_changed');
+    // Two at the same moment: one of them goes in.
+    const both = await Promise.all([save('000123456783', second.id), save('000123456784', second.id)]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    // Without saying so, as the client's own screen does, the newest wins.
+    expect((await save('000123456785')).statusCode).toBe(200);
   });
 
   it('stores the refund account in three parts, and says why a routing number is refused', async () => {

@@ -8,6 +8,7 @@ export const SERVICES = {
   'llm-gateway': 4106,
   interview: 4107,
   documents: 4108,
+  'tax-engine': 4109,
 } as const;
 
 export type ServiceName = keyof typeof SERVICES;

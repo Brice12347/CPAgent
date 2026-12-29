@@ -7,3 +7,4 @@ export * as consent from './consent.ts';
 export * as interview from './interview.ts';
 export * as llm from './llm.ts';
 export * as documents from './documents.ts';
+export * as tax from './tax.ts';

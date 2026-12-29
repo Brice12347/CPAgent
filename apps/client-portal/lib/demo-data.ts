@@ -234,31 +234,6 @@ export function demoLooksLikeIdentifier(text: string): boolean {
   return /\b\d{3}-?\d{2}-?\d{4}\b|\b\d{8,17}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b/.test(text);
 }
 
-/** A rough mask for demo mode. The real masking is done by the vault service. */
-export function demoMask(kind: IdentifierKind, value: string): string | null {
-  const d = value.replace(/[\s\p{Pd}\p{Cf}\u2212]/gu, '');
-  switch (kind) {
-    case 'ssn':
-    case 'itin':
-      return /^\d{9}$/.test(d) ? `***-**-${d.slice(5)}` : null;
-    case 'bank_routing':
-      return isRoutingNumber(d) ? `*****${d.slice(5)}` : null;
-    case 'bank_account':
-      return /^\d{4,17}$/.test(d) ? `****${d.slice(-4)}` : null;
-    case 'bank_account_type':
-      return value === 'checking' ? 'Checking' : value === 'savings' ? 'Savings' : null;
-    case 'date_of_birth':
-      return /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? '****-**-**' : null;
-  }
-}
-
-/** The check digit every real U.S. routing number has. The vault service makes the same check. */
-export function isRoutingNumber(digits: string): boolean {
-  if (!/^\d{9}$/.test(digits)) return false;
-  const sum = [...digits].reduce((total, d, i) => total + Number(d) * [3, 7, 1][i % 3]!, 0);
-  return sum % 10 === 0;
-}
-
 export function demoStateAfterSave(caseId: string, kind: IdentifierKind, subject: string, masked: string): InterviewState {
   const isIt = (a: { kind: string; subject: string }) => a.subject === subject && (a.kind === kind || (kind === 'itin' && a.kind === 'ssn'));
   const slow = caseId === SLOW_CASE_ID ? shared.cpagentDemoSlow : undefined;

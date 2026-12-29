@@ -1,0 +1,242 @@
+/* Shared pieces of a working tool: one text face, small steps in size, and the same controls everywhere. */
+
+/* The client's name and page headings: the only place the serif speaks. */
+.name {
+  font-family: var(--serif);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.title {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.paper {
+  padding: 20px 24px;
+  border-radius: var(--radius-paper);
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(16, 38, 63, 0.1);
+}
+
+.lone {
+  display: grid;
+  gap: 16px;
+  max-width: 60ch;
+  padding: 56px 0;
+}
+
+.signIn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  align-items: center;
+  gap: 40px 72px;
+  max-width: 1000px;
+  margin-inline: auto;
+  padding: 64px 0;
+}
+
+.signIn > div:first-child {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 860px) {
+  .signIn {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 32px 0;
+  }
+}
+
+/* ---- Controls ---- */
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.primary,
+.secondary,
+.danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 120ms ease-out;
+}
+
+.primary {
+  background: var(--sky);
+  color: #fff;
+}
+.primary:hover {
+  background: var(--sky-press);
+}
+
+.secondary {
+  border-color: var(--edge);
+  background: var(--paper);
+}
+.secondary:hover {
+  background: var(--mine);
+}
+
+.danger {
+  background: var(--error);
+  color: #fff;
+}
+.danger:hover {
+  background: #8a2620;
+}
+
+.primary:disabled,
+.secondary:disabled,
+.danger:disabled {
+  border-color: transparent;
+  background: #d5dfe9;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.quiet,
+.linkLike button {
+  display: inline;
+  min-height: 24px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--sky);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.quiet:hover,
+.linkLike button:hover {
+  text-decoration-thickness: 2px;
+}
+.quiet:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  font-weight: 600;
+}
+.field > .muted {
+  font-weight: 400;
+}
+
+.input {
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--paper);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.input:hover {
+  border-color: var(--ink);
+}
+.input:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 0;
+  border-color: var(--sky);
+}
+textarea.input {
+  line-height: 1.55;
+  resize: vertical;
+}
+
+/* A choice with its consequence spelled out. */
+.option {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.option input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--sky);
+}
+.option span {
+  display: grid;
+  gap: 1px;
+}
+
+@media (pointer: coarse) {
+  .primary,
+  .secondary,
+  .danger,
+  .input {
+    min-height: 44px;
+  }
+  .quiet,
+  .linkLike button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* ---- Messages ---- */
+
+/* Sand: something waits for the CPA. Nothing else is ever this colour. */
+.waiting {
+  padding: 10px 14px;
+  border: 1px solid var(--sand-line);
+  border-radius: var(--radius-paper);
+  background: var(--sand);
+  color: var(--sand-ink);
+}
+
+.notLoaded {
+  padding: 10px 14px;
+  border: 1px solid var(--error);
+  border-radius: var(--radius-paper);
+  background: var(--error-ground);
+}
+
+.error {
+  color: var(--error);
+  font-weight: 500;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

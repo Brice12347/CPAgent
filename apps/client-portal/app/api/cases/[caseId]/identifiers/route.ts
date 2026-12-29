@@ -1,6 +1,7 @@
 import { interview, vault } from '@cpagent/contracts';
+import { demoMask, demoProblem } from '@cpagent/web-kit/identifiers.ts';
 import { caseIdFrom, handlePost, json, relay } from '../../../../../lib/api.ts';
-import { demoMask, demoStateAfterSave } from '../../../../../lib/demo-data.ts';
+import { demoStateAfterSave } from '../../../../../lib/demo-data.ts';
 import { callService, errorCode } from '../../../../../lib/services.ts';
 import type { IdentifierSavedResponse } from '../../../../../lib/types.ts';
 
@@ -15,7 +16,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ caseId:
     const { kind, subject } = body;
     if (demo) {
       const masked = demoMask(kind, body.value);
-      if (!masked) return json(400, { error: kind === 'bank_routing' && /^\d{9}$/.test(body.value) ? 'routing_checksum_failed' : `${kind}_invalid` });
+      if (!masked) return json(400, { error: demoProblem(kind, body.value) });
       return json(200, { identifier: { kind, subject, masked }, state: demoStateAfterSave(caseId, kind, subject, masked) } satisfies IdentifierSavedResponse);
     }
 

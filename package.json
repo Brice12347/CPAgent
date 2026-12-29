@@ -16,7 +16,7 @@
     "db:down": "docker compose down",
     "dev": "node scripts/dev.ts",
     "dev:token": "node scripts/dev-token.ts",
-    "typecheck": "tsc -p tsconfig.json && npm run typecheck -w @cpagent/client-portal",
+    "typecheck": "tsc -p tsconfig.json && npm run typecheck -w @cpagent/client-portal && npm run typecheck -w @cpagent/cpa-dashboard",
     "test": "npm run test --workspaces --if-present",
     "eval": "node packages/eval/src/run.ts",
     "replay": "node packages/eval/src/replay.ts"

@@ -1,5 +1,6 @@
 'use client';
 
+import { ACCOUNT_TYPES, identifierPlaceholders, privateField } from '@cpagent/web-kit/identifiers.ts';
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SecureAction } from '../lib/types.ts';
@@ -8,25 +9,11 @@ import { ui } from './ui.tsx';
 
 const PROMISE = 'Encrypted, and never shown to the AI. Only your CPA can see it.';
 
-const PLACEHOLDERS: Record<SecureAction['kind'], string> = {
-  ssn: '9 digits',
-  itin: '9 digits',
-  bank_routing: '9 digits',
-  bank_account: '4 to 17 digits',
-  bank_account_type: '',
-  date_of_birth: '',
-};
-
 /** Where to find it, said before anyone gets it wrong. */
 const HINTS: Partial<Record<SecureAction['kind'], string>> = {
   bank_routing: "The first nine digits at the bottom left of a paper check, or look in your bank's app.",
   bank_account: "On a paper check it is usually the number after the routing number. It is also in your bank's app.",
 };
-
-const ACCOUNT_TYPES = [
-  { value: 'checking', label: 'Checking' },
-  { value: 'savings', label: 'Savings' },
-];
 
 /**
  * A field for a sensitive identifier, kept apart from the chat. The value goes only to the vault,
@@ -82,18 +69,8 @@ export function SecureField({ action, disabled, onSave }: { action: SecureAction
             min={isDate ? '1900-01-01' : undefined}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder={PLACEHOLDERS[action.kind] || undefined}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            maxLength={40}
-            data-1p-ignore
-            data-lpignore="true"
-            // Asks Grammarly to stay off: it sends what people type to its own servers.
-            data-gramm="false"
-            data-gramm_editor="false"
-            data-enable-grammarly="false"
+            placeholder={identifierPlaceholders[action.kind]}
+            {...privateField}
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy}
             disabled={busy}

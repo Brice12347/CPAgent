@@ -1,0 +1,47 @@
+.page {
+  display: grid;
+  gap: 18px;
+  max-width: 860px;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.lede {
+  max-width: 75ch;
+}
+
+.text {
+  display: grid;
+  gap: 12px;
+}
+.approved {
+  color: var(--positive);
+  font-weight: 600;
+}
+.title {
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.para {
+  max-width: 72ch;
+  white-space: pre-line;
+}
+
+.form {
+  display: grid;
+  gap: 18px;
+}
+.short {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 18px;
+}
+.approval legend {
+  padding: 0;
+  font-weight: 600;
+}

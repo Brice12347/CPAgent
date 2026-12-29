@@ -20,6 +20,35 @@ describe('mapAnalyzeResult', () => {
     ]);
   });
 
+  describe('as the real reader answers', () => {
+    it('proposes nothing for a blank form, but always lists it: it may be a second form too faint to read', () => {
+      const empty = { type: 'number', confidence: 0.6 } as AnalyzedField;
+      const blank = { docType: 'tax.us.w2', fields: { TaxYear: field({ valueString: '2026' }), W2Copy: field({ valueString: 'Copy 1' }), W2FormVariant: field({ valueString: 'W-2' }), WagesTipsAndOtherCompensation: empty, FederalIncomeTaxWithheld: empty, IsStatutoryEmployee: field({ valueString: 'false', content: ':unselected:' }), Employer: field({ valueObject: { IdNumber: field({ valueString: '22222', content: '22222' }), Name: {} } }) } };
+      expect(map(sampleW2(), blank)).toHaveLength(1);
+      const samePage = { ...blank, fields: { ...blank.fields, TaxYear: field({ valueString: '2026', boundingRegions: [{ pageNumber: 1 }] }) } };
+      expect(read(samePage, sampleW2()).notRead).toEqual([{ form: 'W-2, blank or too faint', box: null, page: 1, amount: null }]);
+      expect(read(blank)).toEqual({ forms: [], notRead: [{ form: 'W-2, blank or too faint', box: null, page: 2, amount: null }] });
+      const elsewhere = { ...blank, fields: { TaxYear: field({ valueString: '2026', boundingRegions: [{ pageNumber: 5 }] }) } };
+      expect(read(sampleW2(), elsewhere).notRead).toEqual([{ form: 'W-2, blank or too faint', box: null, page: 5, amount: null }]);
+      // With anything filled in, it is a form that could not be read, and it stays.
+      expect(map(sampleW2(), { ...blank, fields: { ...blank.fields, Employee: field({ valueObject: { SocialSecurityNumber: field({ valueString: '123-45-6789' }) } }) } })).toHaveLength(2);
+    });
+
+    it('reads a year printed with two digits', () => {
+      const year = (valueString: string) => map(sampleW2({ TaxYear: field({ valueString }) }))[0]!.flags;
+      expect(year('26')).toEqual([]);
+      expect(year('25')).toEqual(['wrong_tax_year']);
+      expect(year('6')).toEqual(['tax_year_unreadable']);
+      expect(map(sampleW2({ TaxYear: field({ content: '26' }) }))[0]!.flags).toEqual([]);
+    });
+
+    it('does not list a box that holds only its printed dollar sign', () => {
+      const form = sample1099Int([312.48]);
+      Object.assign(form.fields!['Transactions']!.valueArray![0]!.valueObject!, { Box2: field({ content: '$' }), Box3: field({ valueNumber: 45, content: '$ 45.00' }), Box4: field({ content: '$ .' }) });
+      expect(read(form).notRead.map((n) => n.box)).toEqual(['box 3']);
+    });
+  });
+
   it('drops an SSN that lost its first zero when it was read as a number', () => {
     const ssn = field({ valueNumber: 12345678, content: '012-34-5678' });
     const result = read(sampleW2({ FederalIncomeTaxWithheld: ssn, SocialSecurityTips: ssn }));

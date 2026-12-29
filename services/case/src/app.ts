@@ -197,7 +197,7 @@ export function buildApp(deps: CaseDeps): FastifyInstance {
   // ---- Forms from documents ----
 
   /** What is recorded, facts and forms, as of one moment: the documents service works everything out from it. */
-  app.get('/internal/cases/:id/record', { preHandler: guard.service(['documents']) }, async (req): Promise<cases.CaseRecord> => {
+  app.get('/internal/cases/:id/record', { preHandler: guard.service(['documents', 'tax-engine']) }, async (req): Promise<cases.CaseRecord> => {
     const { id } = IdParams.parse(req.params);
     await loadCase(id);
     return withTransaction(store.pool, async (db) => {
@@ -305,7 +305,7 @@ export function buildApp(deps: CaseDeps): FastifyInstance {
 
   app.get(
     '/internal/cases/:id',
-    { preHandler: guard.service(['vault', 'consent', 'interview', 'documents', 'forms', 'summary', 'messaging']) },
+    { preHandler: guard.service(['vault', 'consent', 'interview', 'documents', 'tax-engine', 'forms', 'summary', 'messaging']) },
     async (req) => {
       const row = await loadCase(IdParams.parse(req.params).id);
       return cases.CaseAccess.parse(toCase(row));

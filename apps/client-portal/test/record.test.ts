@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { nextPhrase, phrasesFor } from '../lib/activity.ts';
-import { demoMask, isRoutingNumber } from '../lib/demo-data.ts';
 import { groupAnswers, mergeSaved, savedRows } from '../lib/record.ts';
 import type { SavedIdentifier } from '../lib/types.ts';
 
@@ -56,17 +55,5 @@ describe('nextPhrase', () => {
   it('speaks of an answer only when there was one', () => {
     expect(phrasesFor(false)).not.toContain('noting that down');
     expect(phrasesFor(true)).toContain('noting that down');
-  });
-});
-
-describe('demo bank details', () => {
-  it('accept only routing numbers with a valid check digit', () => {
-    expect(['021000021', '011401533'].every(isRoutingNumber)).toBe(true);
-    expect(['999999999', '123456789', '02100002'].some(isRoutingNumber)).toBe(false);
-  });
-
-  it('take checking or savings', () => {
-    expect(demoMask('bank_account_type', 'savings')).toBe('Savings');
-    expect(demoMask('bank_account_type', 'other')).toBeNull();
   });
 });

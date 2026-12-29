@@ -1,0 +1,17 @@
+{
+  "name": "@cpagent/web-kit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*.ts": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "7.15.3",
+    "@cpagent/contracts": "*",
+    "zod": "^4.6.7"
+  }
+}

@@ -24,7 +24,8 @@ Node 26 runs the TypeScript sources directly, so there is no build step. Tests n
 npm install
 npm run db:up                  # local Postgres on localhost:5433 (docker compose)
 npm run setup:dev              # one time: writes services/*/.env and .dev/ (--auth=clerk for the Clerk dev instance)
-npm run dev                    # run every service with restart on change (ports 4101-4108)
+npm run dev                    # run every service with restart on change (ports 4101-4109)
+node scripts/dev-add-documents.ts --service=tax-engine   # adds a newer service to an older local setup; only adds, never replaces keys
 node scripts/dev-sample-forms.ts   # made-up tax forms to upload, in .dev/sample-forms (the stand-in reader knows only these)
 node scripts/smoke.ts          # end-to-end flow against running services; needs a fresh database
 npm run typecheck              # tsc over the whole repository
@@ -33,9 +34,12 @@ cd services/case && npx vitest run test/case.test.ts -t "facts"   # one file or 
 npm run eval -- --profile single-w2        # interview evaluation on Cerebras (synthetic profiles; slow on the free tier)
 npm run replay -- --report <file> --failure 0 --times 5   # replay a saved failed model request
 PORTAL_DEMO=1 npm run dev -w @cpagent/client-portal       # client portal on :3000 with demo data; ?step=landing|join|consent|interview|secure|bank|slow|documents|finished
+PORTAL_DEMO=1 npm run dev -w @cpagent/cpa-dashboard       # CPA dashboard on :3002 with demo data (without PORTAL_DEMO: real sign-in and services)
 ```
 
 The client portal (`apps/client-portal`) follows `docs/DESIGN.md`. It has three routes only. `/` shows signed-out visitors the landing page, and steps signed-in clients through join, consent and the interview. `/welcome` always shows the landing page, and the CPAgent name in the top bar leads there. `/sign-in` is where "Get started" leads. In the interview, SSNs, dates of birth and bank numbers are entered under "Private details" at the top of the page, never in the chat; use that name in all client-facing text and in the agent's prompt. Its `app/api` routes are a server-side proxy to the services.
+
+The CPA dashboard (`apps/cpa-dashboard`) is a separate app for the CPA: clients and invitations (`/`), one return (`/cases/[caseId]`) and the consent wording (`/consent`). Code both apps need, the proxy checks above all, lives in `packages/web-kit` and must not be copied into an app.
 
 Terraform has no local install here. Run it through Docker:
 

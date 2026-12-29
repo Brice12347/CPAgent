@@ -20,6 +20,7 @@ Questions 1, 5, 14 and 15 decide what we build next or must be settled before an
 
 **3. When should an unclear reading be flagged?**
 - Today: a value is marked as unsure when the reader is less than 90% certain. The client can still accept it, and the mark stays for you.
+- In a first test with Microsoft's reader on three clean, typed, made-up forms, every value was right, but it was only 80% to 93% certain. At 90%, six of the nine values would have been marked. A lower limit, for example 75%, means fewer marks and a higher chance that a misreading goes unmarked. We would like to choose it with you, after trying scans and photos.
 
 **4. Two identical W-2s in one file: one form or two?** Employers often print copies B, C and 2 on one page.
 - Today: they count as one form only if every box is the same, and you see a note that copies were merged. If anything differs, the client is asked.
@@ -111,7 +112,7 @@ These need your decision, some of them together with your attorney. The research
 
 **19. Do you already tell clients that you use outside service providers, and how?** We can show your wording when they sign up.
 
-**20. Is it acceptable that a document reading service sees the whole form, SSN included?** It would be under contract, in the United States, and would keep nothing. The AI that runs the interview never sees SSNs.
+**20. Is it acceptable that a document reading service sees the whole form, SSN included?** It would be under contract and in the United States. Microsoft keeps the file and the result for up to 24 hours, and we would delete both as soon as we have read them. The AI that runs the interview never sees SSNs.
 
 **21. Do you have a preferred malware scanning service, or one you may not use?** Every upload has to be scanned before it is opened.
 
@@ -124,6 +125,31 @@ These need your decision, some of them together with your attorney. The research
 **24. How do you want to hear that a client is finished or stuck?** For example by email, once a day, or only inside CPAgent.
 
 **25. How many clients would use this in the first season, and by when do you need it?**
+
+## The numbers on the return
+
+CPAgent now works out the lines of Form 1040 that follow from the facts collected. Lines it cannot be sure of stay empty, with the reason.
+
+**26. Is a refund or an amount owed useful to you while it still rests on assumptions?**
+- The assumptions are listed next to it, for example "not 65 or older" or "no other income".
+- Today: the number is shown with its list. The other choice is to leave it empty until you have confirmed each one.
+
+**27. Which of these should the interview ask every client?** None is asked today.
+- Whether someone else can claim them as a dependent, and whether they are blind.
+- Digital assets, foreign accounts, and the work authorization question that is new on the 2026 form.
+- Health insurance from the Marketplace, gifts to charity, tips, overtime and car loan interest.
+
+**28. May the calculation learn from the vault whether a person is 65 or older?** It would get only yes or no, never the date of birth. Today it assumes no, and says so.
+
+**29. Should we read more boxes?** W-2 boxes 3 to 6, 1099-INT boxes 2, 3, 4 and 8, and 1099-DIV boxes 2a, 4, 5, 7 and 12. Today they are not used in the calculation.
+
+**30. On a joint return, should we record whose W-2 each one is?** It matters for excess social security tax.
+
+**31. What should we build next: dependents, head of household, or married filing separately?** Today the calculation stops partway for each of them.
+
+**32. Should line 38, the estimated tax penalty, stay empty so that the IRS works it out?**
+
+**33. Do you round to whole dollars?** Today: yes. Cents are added up first, and only the total is rounded.
 
 ## Answered
 

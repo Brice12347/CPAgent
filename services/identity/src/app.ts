@@ -31,7 +31,7 @@ export type IdentityDeps = {
 const sha256 = (s: string) => createHash('sha256').update(s).digest();
 
 /** Every service may resolve principals; only some need user details. */
-const ALL_SERVICES = ['audit', 'case', 'vault', 'consent', 'interview', 'documents', 'forms', 'summary', 'messaging'];
+const ALL_SERVICES = ['audit', 'case', 'vault', 'consent', 'interview', 'documents', 'tax-engine', 'forms', 'summary', 'messaging'];
 
 export function buildApp(deps: IdentityDeps): FastifyInstance {
   const app = createServer({ logLevel: deps.logLevel ?? false });

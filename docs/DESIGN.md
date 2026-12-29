@@ -1,6 +1,6 @@
 # Design
 
-How the client portal (`apps/client-portal`) looks and why. Rewritten on 2026-12-28, when the first design was replaced.
+How the client portal (`apps/client-portal`) looks and why. Rewritten on 2026-12-28, when the first design was replaced. The CPA dashboard (`apps/cpa-dashboard`) is of the same family and has its own section, [The CPA dashboard](#the-cpa-dashboard).
 
 ## The idea
 
@@ -150,6 +150,53 @@ A reply can take a minute, because of the model's rate limit. The wait shows wha
 ## Demo mode
 
 `PORTAL_DEMO=1 npm run dev -w @cpagent/client-portal`, then `/?step=landing|join|consent|interview|secure|bank|slow|documents|finished`. Sign-in is at `/sign-in` and the welcome page at `/welcome`. `bank` has the three bank details waiting. `slow` answers like the real model at its limit: whatever is typed, the sheet fills after about a second and the reply comes after 24. `documents` has made-up tax forms: one hard to read, one that may be a copy, two alike in one file, one that could not be read and one that is done. Any file added in demo mode becomes the same 1099-DIV after six seconds.
+
+## The CPA dashboard
+
+`apps/cpa-dashboard`, port 3002. A working tool for one CPA who goes through many returns at a desk: dense, calm and quick to scan. The client's side is a conversation; this side is a record with its evidence beside it.
+
+### What it takes from the client portal, and what it changes
+
+- **The same:** the tokens, the two typefaces, the deep blue bar, white paper on pale daylight, the 3px focus ring, and sand for one thing only. Here sand means that something waits for the CPA.
+- **No sky and no illustration.** There is no screen here on which the CPA has nothing to do.
+- **The serif** speaks only in the name and the page headings.
+- **Tighter:** text is 15px (the client's is 17px), controls are 36px tall with a mouse and at least 44px with touch, and corners are 6px. Lists and tables are divided by lines, not made of cards.
+- **Motion** is limited to scrolling to a place that was asked for, and it jumps there with reduced motion.
+
+### Screens
+
+- **Clients** (`/`): one table in four groups, with what waits for the CPA first and the longest wait at its top. An invitation code is shown once, in the page's memory only. Anything that would take it away asks first.
+  - A return can be opened for any year a client does not have yet, at their newest return. The year is on the button, an unusual one is pointed out, and when the usual year is taken nothing is chosen, because a year cannot be changed afterwards.
+- **A return** (`/cases/[caseId]`): the record on the left, the evidence on the right.
+  - **Needs your attention** comes first, in three groups: *Decide* (on sand), *Unresolved with the client* and *Check*. One gap is listed once. After the interview, items that nobody answered are listed too, so a return ended early never looks complete. A tax form that was turned down is under *Check*, and an exact copy of an accepted form is named as one. The CPA can still use it.
+  - **Answers** are a table: item, answer, where it comes from. Every source is a control that opens the message or the box beside it, marks it with a ring and moves the focus there. "Back to the source" returns.
+  - **A change** needs a value and a note on where it comes from. The earlier value stays, struck through, under the new one.
+  - **The evidence panel** has two tabs, the conversation (read-only) and the tax forms. It stays in view and scrolls by itself. Below 980px it follows the record.
+  - **A step** such as "Send it back" first says what it means for the client, and what CPAgent does not do. Closing is final, says so, and is the only red button there. If the return has moved on since the page was opened, nothing is changed and the page says so.
+- **Consent wording** (`/consent`): the active text as clients see it, and a form for a new version. Whether counsel approved it is a question with nothing chosen.
+
+### Private things
+
+- **Private details** are masked. Seeing one needs a reason, which goes in the audit log. It shows for 2 minutes, one at a time, and hides when the tab is left or another is opened. An answer that arrives after that is not shown.
+- **Entering a private detail.** What a return needs and nobody has entered is listed as "Not entered", as the contract says (`IDENTIFIER_REQUIREMENTS`), and the CPA can enter it until the return is closed.
+  - Replacing one asks first and says that the old value is no longer used. Nothing is replaced that the page did not show.
+  - The value leaves its field as it is sent and does not come back: only the masked form does.
+  - An SSN can take the place of an ITIN, and the other way round: a person has one taxpayer number. The vault checks that the old value is still the one the CPA saw.
+  - The audit log records who entered a detail and when. The page says that, and that it does not show it itself.
+  - The checks and their wording are shared with the client portal (`packages/web-kit/src/identifiers.ts`).
+- **The original file** shows the client's Social Security number. The page says so before the link appears. The file opens in its own tab, under a neutral name, and never becomes part of the page.
+- The browser's title is the same on every page, because a client's name does not belong in the history.
+
+### Rules
+
+- **A part that did not load says so,** in a red-bordered note in its own place, and "Needs your attention" then says that it may be incomplete. A failure never looks like "nothing".
+- **No tax is worked out and nothing is advised.** The page shows what was recorded, what was read and what is open.
+- **Focus is never lost.** Closing a question returns it to the control that opened it. When that control is gone, it goes to the heading or the card.
+- A question or a warning opens in place, under the control. There are no dialogs, except the browser's own before a page with an unsent invitation code is left.
+
+### Demo mode
+
+`PORTAL_DEMO=1 npm run dev -w @cpagent/cpa-dashboard`, then port 3002. The practice is made up, and actions change it until the server restarts. Dana Whitfield's return has something of everything. Luis Ferrer's was ended early. Iris Novak's has parts that do not load.
 
 ## Working with Impeccable
 

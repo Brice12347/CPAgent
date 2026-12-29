@@ -8,6 +8,7 @@ import {
   assertCaseAccess,
   createGuards,
   createServer,
+  findIdentifiers,
   principalOf,
   userPrincipal,
   withTransaction,
@@ -70,7 +71,8 @@ export function buildApp(deps: VaultDeps): FastifyInstance {
     const id = randomUUID();
     const sealed = await seal(deps.keys, checked.value, aadFor({ id, tenantId: c.tenantId, caseId, kind: body.kind, subject: body.subject }));
     const row = await withTransaction(store.pool, async (db) => {
-      await store.replaceActive(db, caseId, body.kind, body.subject);
+      const old = await store.replaceActive(db, caseId, body.kind, body.subject);
+      if (body.replaces !== undefined && (body.replaces === null ? old.length > 0 : !old.some((o) => o.id === body.replaces))) throw new HttpError(409, 'identifier_changed');
       const inserted = await store.insert(db, {
         id,
         tenantId: c.tenantId,
@@ -87,7 +89,7 @@ export function buildApp(deps: VaultDeps): FastifyInstance {
         action: 'vault.identifier_stored',
         subject: { type: 'identifier', id },
         caseId,
-        metadata: { kind: body.kind, subject: body.subject },
+        metadata: { kind: body.kind, subject: body.subject, replaced: old.map((o) => o.kind).sort().join(', ') || null },
       });
       return inserted;
     });
@@ -116,6 +118,8 @@ export function buildApp(deps: VaultDeps): FastifyInstance {
     const p = principalOf(req);
     const { id } = IdParams.parse(req.params);
     const { reason } = vault.RevealIdentifierRequest.parse(req.body);
+    // The reason is kept in the audit log, which takes no numbers like these.
+    if (findIdentifiers({ reason }).length > 0) throw new HttpError(400, 'identifier_not_allowed');
     const row = await store.getActive(id);
     if (!row) throw new HttpError(404, 'identifier_not_found');
     if (p.kind === 'user' && p.tenantId !== row.tenant_id) throw new HttpError(404, 'identifier_not_found');

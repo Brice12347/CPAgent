@@ -15,17 +15,27 @@ For local development only, with made-up data. These work against the Clerk deve
 
 Made-up values that pass the checks: SSN `123-45-6789`, routing number `021000021`, any account number of 4 to 17 digits.
 
-## Test client with nothing done yet
+## Test CPA
 
-Made on 2026-12-29, to try everything from the start, uploads included.
+| | |
+|---|---|
+| Site | http://localhost:3002 |
+| Email | `cpa+clerk_test@example.com` |
+| Verification code | `424242` |
+
+If a password is asked for, choose "Use another method" and then the email code. Use another browser than the one for the client: in one browser, the second sign-in signs out the first.
+
+## Casey, the newest test client
+
+Made on 2026-12-29. The interview is submitted and waits for the CPA's review.
 
 | | |
 |---|---|
 | Email | `casey+clerk_test@example.com` |
 | Name | Casey Sample |
 | Verification code | `424242` |
-| Invitation code (not used yet, valid for two weeks) | `c4wvLYJYvKHmaUYxEQf8qwhNU-edAZftv0vxi-d5VO4` |
+| Invitation code (used) | `c4wvLYJYvKHmaUYxEQf8qwhNU-edAZftv0vxi-d5VO4` |
 
-After joining, the CPA account has to open a 2026 return for Casey before the interview can start. Sample forms to upload are in `.dev/sample-forms`; run `node scripts/dev-sample-forms.ts` if they are missing.
+For a new client: invite them on the CPA site, let them join, and open a return for them there. Sample forms to upload are in `.dev/sample-forms`; run `node scripts/dev-sample-forms.ts` if they are missing.
 
 `robin+clerk_test@example.com` (Robin Sample) was used for an automatic test of the uploads and the whole interview, which is submitted. Its invitation code is used up.

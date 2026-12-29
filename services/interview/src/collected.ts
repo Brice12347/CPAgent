@@ -63,13 +63,29 @@ function groupOf({ key, index }: interview.ApplicableFact, facts: interview.Fact
   const name = item && facts[`${item.prefix}[${index}].${item.nameField}`];
   if (typeof name !== 'string') return `${item?.name ?? 'Item'} ${index + 1}`;
   // Two forms can come from the same employer or payer.
-  const shared = Object.entries(facts).filter(([k, v]) => k.startsWith(`${item!.prefix}[`) && k.endsWith(`.${item!.nameField}`) && v === name).length > 1;
-  return `${item!.name} from ${name}${shared ? ` (${index + 1})` : ''}`;
+  const shared = Object.entries(facts).filter(([k, v]) => k.startsWith(`${item!.prefix}[`) && k.endsWith(`.${item!.nameField}`) && typeof v === 'string' && capitalized(v) === capitalized(name)).length > 1;
+  return `${item!.name} from ${capitalized(name)}${shared ? ` (${index + 1})` : ''}`;
 }
+
+/** Names and places, where every word is capitalized. */
+const PROPER = /\.(?:first_name|last_name|street|city|employer_name|payer)$/;
+
+/**
+ * How a name typed in lower case is shown: "los angeles" as "Los Angeles", "o'brien" as "O'Brien".
+ * Any capital letter means the client chose the spelling (McDonald, eBay), so it stays. The recorded
+ * fact keeps the client's own words.
+ */
+const capitalized = (text: string): string =>
+  text !== text.toLowerCase() ? text : text.replace(/(?<=^|[\s(-]|(?<!\p{L})[od]['\u2019])\p{Ll}/gu, (letter) => letter.toUpperCase());
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
-function shown(type: interview.FactType, value: unknown): string {
+function shown(key: string, type: interview.FactType, value: unknown): string {
+  if (type === 'text') {
+    const text = String(value);
+    if (PROPER.test(key)) return capitalized(text);
+    return text === text.toLowerCase() ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+  }
   if (type === 'money' && typeof value === 'number') return dollars.format(value);
   if (type === 'yes_no') return value === true ? 'Yes' : 'No';
   if (type === 'choice') {
@@ -88,7 +104,7 @@ export function collectedItems(facts: interview.FactMap, deferred: ReadonlySet<s
       key: f.key,
       group: groupOf(f, facts),
       label: LABELS[f.def.key] ?? f.def.label,
-      value: f.key in facts ? shown(f.def.type, facts[f.key]) : LEFT_FOR_CPA,
+      value: f.key in facts ? shown(f.key, f.def.type, facts[f.key]) : LEFT_FOR_CPA,
     }));
 }
 

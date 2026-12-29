@@ -14,7 +14,7 @@ await runService({
   configSchema,
   migrationsDir: fileURLToPath(new URL('../migrations', import.meta.url)),
   build: (ctx) => {
-    const adapters = createAdapters(ctx.config);
+    const adapters = createAdapters(ctx.config, () => app.log.warn({ code: 'result_not_deleted' }, 'a result stays at the document reader for up to 24 hours'));
     const store = createStore(ctx.pool);
     const audit = remoteAudit(ctx.serviceClient);
     const ports = remotePorts(ctx.serviceClient);

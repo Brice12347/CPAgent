@@ -17,7 +17,7 @@ export type AuditDeps = AuthDeps & {
 };
 
 /** Services allowed to write audit events. */
-const WRITERS = ['identity', 'case', 'vault', 'consent', 'interview', 'documents', 'forms', 'summary', 'messaging', 'llm-gateway'];
+const WRITERS = ['identity', 'case', 'vault', 'consent', 'interview', 'documents', 'tax-engine', 'forms', 'summary', 'messaging', 'llm-gateway'];
 
 const ListQuery = z.object({
   caseId: z.uuid().optional(),

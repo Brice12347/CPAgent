@@ -1,5 +1,6 @@
 'use client';
 
+import { identifierProblems, kindOf } from '@cpagent/web-kit/identifiers.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { get, isSaved, mayStillBeRunning, outcomeOf, post, waitForReply, withEarlyReads } from '../lib/client.ts';
@@ -45,20 +46,8 @@ const SAVED_ONLY = 'Saved. The interview could not continue just now: send a mes
 const wholeW2 = (text: string) => text.replace(/\bW-2/g, 'W\u20112');
 
 const SECURE_ERRORS: Record<string, string> = {
-  ssn_must_be_9_digits: 'Enter all 9 digits.',
-  ssn_invalid: 'That is not a valid Social Security number. Check it and try again.',
-  itin_must_be_9_digits: 'Enter all 9 digits.',
-  itin_invalid: 'That is not a valid ITIN. Check it and try again.',
-  routing_must_be_9_digits: 'A routing number has 9 digits.',
-  routing_checksum_failed: "No U.S. bank has that routing number, so nothing was saved. Yours is the first nine digits at the bottom left of a paper check, or in your bank's app.",
-  bank_routing_invalid: 'A routing number has 9 digits.',
-  account_type_must_be_checking_or_savings: 'Choose checking or savings.',
-  account_must_be_4_to_17_digits: 'An account number has 4 to 17 digits.',
-  bank_account_invalid: 'An account number has 4 to 17 digits.',
-  date_must_be_yyyy_mm_dd: 'Enter the full date.',
-  date_of_birth_invalid: 'Enter the full date.',
-  date_invalid: 'That date does not exist. Check it and try again.',
-  date_out_of_range: 'Enter a date between 1900 and today.',
+  ...identifierProblems,
+  routing_checksum_failed: `${identifierProblems['routing_checksum_failed']} Yours is the first nine digits at the bottom left of a paper check, or in your bank's app.`,
   case_locked: 'Your return is with your CPA now, so this field is locked.',
   case_closed: 'This return is closed. Contact your CPA.',
   unauthenticated: 'Your session has ended. Sign in again.',
@@ -354,9 +343,7 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
   }
 
   async function saveIdentifier(action: SecureAction, value: string): Promise<string | null> {
-    const digits = value.replace(/[\s\p{Pd}\p{Cf}\u2212]/gu, '');
-    // One field takes an SSN or an ITIN; ITINs always begin with 9.
-    const kind = action.kind === 'ssn' && /^9\d{8}$/.test(digits) ? 'itin' : action.kind;
+    const kind = kindOf(action.kind, value);
     setNotice(null);
     // Counted before any early read can show the reply.
     const before = latest.current.messages.length;

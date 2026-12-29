@@ -1,0 +1,356 @@
+.page {
+  display: grid;
+  gap: 16px;
+}
+.crumb a,
+.places a {
+  color: var(--sky);
+}
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.places a {
+  text-decoration: none;
+}
+.places a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* The evidence is beside the record on wide screens. */
+.places .below {
+  display: none;
+}
+
+/* ---- Head ---- */
+
+.head {
+  display: grid;
+  gap: 14px;
+}
+.headRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 32px;
+}
+.who {
+  display: grid;
+  gap: 4px;
+}
+.asking {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-paper);
+  background: var(--paper);
+}
+.asking p {
+  max-width: 80ch;
+}
+
+/* ---- The record, with the evidence beside it ---- */
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
+  align-items: start;
+  gap: 24px;
+}
+.record {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+@media (max-width: 980px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .places .below {
+    display: inline-flex;
+  }
+}
+
+.section {
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+  padding: 18px 22px 20px;
+  border-radius: var(--radius-paper);
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(16, 38, 63, 0.1);
+}
+.count {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Attention ---- */
+
+.attention h3 {
+  padding-bottom: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.attention li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 20px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.attention li > div {
+  justify-content: flex-end;
+}
+.attention[data-group='decide'] {
+  margin-inline: -12px;
+  padding: 10px 12px 4px;
+  border: 1px solid var(--sand-line);
+  border-radius: var(--radius-paper);
+  background: var(--sand);
+  color: var(--sand-ink);
+}
+.attention[data-group='decide'] li {
+  border-color: var(--sand-line);
+}
+.attention[data-group='decide'] button {
+  color: var(--sand-ink);
+}
+
+/* ---- Answers ---- */
+
+.answers {
+  width: 100%;
+  border-collapse: collapse;
+}
+.answers th,
+.answers td {
+  padding: 6px 16px 6px 0;
+  text-align: left;
+  vertical-align: baseline;
+  font-weight: 400;
+}
+.answers thead th {
+  color: var(--muted);
+}
+.answers th:first-child {
+  width: 27%;
+}
+.answers td:last-child {
+  padding-right: 0;
+}
+.answers tbody tr:not(.answerGroup, .editRow) {
+  border-top: 1px solid var(--line);
+}
+.answerGroup th {
+  padding-top: 16px;
+  font-weight: 600;
+}
+/* A column of the same word in every row reads as a control without a line under each. */
+.answers .act button {
+  text-decoration: none;
+}
+.answers .act button:hover {
+  text-decoration: underline;
+}
+.answers td.value {
+  width: 27%;
+}
+.answers td.value,
+.value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.answers tr[data-left] .value {
+  color: var(--sand-ink);
+}
+.act {
+  text-align: right;
+  white-space: nowrap;
+}
+.answers td.act {
+  width: 64px;
+  text-align: right;
+}
+.earlier {
+  font-weight: 400;
+}
+.earlier summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+.earlier li {
+  padding: 4px 0;
+}
+.earlier li > span:first-child {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.editRow td {
+  padding: 0 0 12px;
+}
+.edit,
+.add {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-paper);
+  background: var(--faint);
+}
+.add .edit {
+  padding: 0;
+  border: 0;
+}
+.edit {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+}
+.edit > :not(label) {
+  grid-column: 1 / -1;
+}
+
+/* ---- Private details ---- */
+
+.details li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 124px;
+  gap: 4px 16px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.details .act {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+}
+.notEntered {
+  color: var(--muted);
+}
+.entry {
+  max-width: 260px;
+}
+.accountType legend {
+  padding: 0;
+  font-weight: 600;
+}
+/* Empty until something is saved, and then read out. */
+.section > p[role='status']:empty {
+  margin-top: -12px;
+}
+.savedNote {
+  color: var(--positive);
+  font-weight: 500;
+}
+.revealed {
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--mine);
+}
+.detailMore {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 10px;
+  max-width: 60ch;
+  padding: 4px 0 8px;
+}
+p.detailMore {
+  display: block;
+  color: var(--muted);
+}
+
+/* ---- Consent ---- */
+
+.consents {
+  display: grid;
+  gap: 14px;
+}
+.copy {
+  max-height: 420px;
+  margin: 10px 0 0;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: var(--faint);
+  font-family: var(--sans);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Beside the evidence on a small laptop, or on a phone: what can be done goes under the text. */
+@container (max-width: 560px) {
+  .attention li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .attention li > div {
+    justify-content: flex-start;
+  }
+  .edit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 620px) {
+  .section {
+    padding: 16px;
+  }
+  .attention[data-group='decide'] {
+    margin-inline: -6px;
+  }
+  .answers thead {
+    display: none;
+  }
+  .answers tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 16px;
+    padding: 8px 0;
+  }
+  .answers th,
+  .answers td,
+  .answers th:first-child,
+  .answers td.value,
+  .answers td.act {
+    display: block;
+    grid-column: 1;
+    width: auto;
+    padding: 0;
+    text-align: left;
+  }
+  .answers td.act {
+    grid-area: 1 / 2 / span 3;
+    align-self: center;
+  }
+  .answers .editRow td,
+  .answers .answerGroup th {
+    grid-column: 1 / -1;
+  }
+  .details li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .detailName {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (pointer: coarse) {
+  .act button {
+    justify-content: flex-end;
+  }
+  .crumb a,
+  .places a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .earlier summary {
+    padding: 11px 0;
+  }
+}

@@ -90,7 +90,8 @@ function item(kind: documents.FormKind, map: FieldMap, fields: Record<string, An
 
 function formFlags(fields: Record<string, AnalyzedField>, taxYear: number): documents.FormFlag[] {
   const flags: documents.FormFlag[] = [];
-  const year = (fields['TaxYear']?.valueString ?? '').trim();
+  // Some forms print only the last two digits.
+  const year = (fields['TaxYear']?.valueString ?? fields['TaxYear']?.content ?? '').trim().replace(/^\d{2}$/, '20$&');
   if (!/^20\d{2}$/.test(year)) flags.push('tax_year_unreadable');
   else if (Number(year) !== taxYear) flags.push('wrong_tax_year');
   if (fields['IsCorrected']?.valueBoolean) flags.push('corrected_form');
@@ -111,8 +112,12 @@ export function mapAnalyzeResult(result: AnalyzeResult, taxYear: number): Readin
     const kind = kindOf(doc.docType);
     if (!kind) {
       const form = /^[\w-]{1,30}$/.exec(doc.docType.replace(/^.*tax\.us\./i, '').replace(/^(\d{4})-?([A-Z]+)$/i, '$1-$2'))?.[0];
-      const page = Object.values(fields).find((f) => f.boundingRegions?.length)?.boundingRegions?.[0]?.pageNumber ?? null;
-      notRead.push({ form: form ?? 'another form', box: null, page, amount: null });
+      notRead.push({ form: form ?? 'another form', box: null, page: pageOf(fields), amount: null });
+      return [];
+    }
+    // Nothing but what is printed on every form: an unused copy, or a form too faint to read. Which one, only a person can see.
+    if (isBlank(fields)) {
+      notRead.push({ form: `${NAMES[kind]}, blank or too faint`, box: null, page: pageOf(fields), amount: null });
       return [];
     }
     const flags = formFlags(fields, taxYear);
@@ -155,6 +160,9 @@ export function mapAnalyzeResult(result: AnalyzeResult, taxYear: number): Readin
   });
   return { forms, notRead };
 }
+
+const NAMES: Record<documents.FormKind, string> = { w2: 'W-2', '1099_int': '1099-INT', '1099_div': '1099-DIV' };
+const pageOf = (fields: Record<string, AnalyzedField>) => Object.values(fields).find((f) => f.boundingRegions?.length)?.boundingRegions?.[0]?.pageNumber ?? null;
 
 /**
  * The boxes that need no mention, by form. Everything else that is filled in is listed for the CPA,
@@ -204,14 +212,26 @@ function otherBoxes(form: string, fields: Record<string, AnalyzedField>): docume
   });
 }
 
-/** Zero, an empty box and an unmarked checkbox say nothing. */
+/** On the paper before anyone fills it in. */
+const PRINTED = new Set(['TaxYear', 'W2Copy', 'W2FormVariant']);
+/** A form number at the top of a W-2, which the reader takes for the EIN when that is empty. */
+const W2_CODE = '22222';
+function isBlank(fields: Record<string, AnalyzedField>): boolean {
+  return !Object.entries(fields).some(([name, f]) => {
+    if (PRINTED.has(name)) return false;
+    if (name !== 'Employer') return isFilled(f);
+    return Object.entries(f.valueObject ?? {}).some(([part, v]) => !(part === 'IdNumber' && (v.valueString ?? v.content) === W2_CODE) && isFilled(v));
+  });
+}
+
+/** Zero, an empty box, a printed dollar sign and an unmarked checkbox say nothing. */
 function isFilled(f: AnalyzedField): boolean {
   if (typeof f.valueNumber === 'number') return f.valueNumber !== 0;
   if (typeof f.valueBoolean === 'boolean') return f.valueBoolean;
   if (f.valueArray) return f.valueArray.some(isFilled);
   if (f.valueObject) return Object.values(f.valueObject).some(isFilled);
   const text = (f.valueString ?? f.content ?? '').trim().toLowerCase();
-  return text !== '' && text !== 'false' && text !== ':unselected:';
+  return /[\p{L}\p{N}]/u.test(text) && text !== 'false' && text !== ':unselected:';
 }
 
 /** Every box of a form as text, by its path. Kept in memory only: it holds the SSN. */
