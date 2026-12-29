@@ -1,5 +1,5 @@
 import { auth } from '@clerk/nextjs/server';
-import { cases, consent, documents, identity, interview, vault } from '@cpagent/contracts';
+import { cases, consent, documents, identity, interview, tax, vault } from '@cpagent/contracts';
 import { isDemo } from '@cpagent/web-kit/demo.ts';
 import { callService, errorCode } from '@cpagent/web-kit/services.ts';
 import type { ServiceName } from '@cpagent/web-kit/services.ts';
@@ -59,17 +59,18 @@ export async function loadCase(caseId: string): Promise<Part<CaseFile>> {
   // The return first: without access to it, nothing else is asked for.
   const kase = await part('case', `/cases/${caseId}`, cases.Case);
   if (!kase.ok) return kase;
-  const [clients, state, notes, facts, docs, identifiers, consents, consentText] = await Promise.all([
+  const [clients, state, notes, facts, docs, computed, identifiers, consents, consentText] = await Promise.all([
     part('identity', '/clients', z.array(identity.UserSummary)),
     part('interview', `/cases/${caseId}/interview`, interview.InterviewState),
     part('interview', `/cases/${caseId}/interview/notes`, z.array(interview.InterviewNote)),
     part('case', `/cases/${caseId}/facts?history=true`, z.array(cases.Fact)),
     loadDocuments(caseId),
+    kase.data.status === 'open' ? ({ ok: true, data: null } as const) : part('tax-engine', `/cases/${caseId}/return`, tax.CaseReturn),
     part('vault', `/cases/${caseId}/identifiers`, z.array(vault.IdentifierSummary)),
     part('consent', `/cases/${caseId}/consents`, z.array(consent.Consent)),
     loadConsentText(),
   ]);
   const found = clients.ok ? clients.data.find((c) => c.id === kase.data.clientUserId) : undefined;
   const client: CaseFile['client'] = clients.ok ? (found ? { ok: true, data: { displayName: found.displayName, email: found.email } } : { ok: false, error: 'client_not_found' }) : clients;
-  return { ok: true, data: { case: kase.data, client, interview: state, notes, facts, documents: docs, identifiers, consents, consentText } };
+  return { ok: true, data: { case: kase.data, client, interview: state, notes, facts, documents: docs, computed, identifiers, consents, consentText } };
 }

@@ -8,6 +8,7 @@ import { stageName } from '../lib/moves.ts';
 import type { CaseFile, Evidence } from '../lib/types.ts';
 import { AnswerTable } from './AnswerTable.tsx';
 import { AttentionList } from './AttentionList.tsx';
+import { ComputedReturn } from './ComputedReturn.tsx';
 import styles from './case.module.css';
 import { ConsentCard } from './ConsentCard.tsx';
 import { EvidencePanel } from './EvidencePanel.tsx';
@@ -56,6 +57,13 @@ export function CaseView({ file, now }: { file: CaseFile; now: string }) {
     row?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     document.getElementById(`value-${key}`)?.focus({ preventScroll: true });
   }
+  /** Takes the reader from the computed return to an answer it uses, or to the field for one that is missing. */
+  function goToAnswer(key: string) {
+    const row = document.getElementById(`answer-${key}`);
+    if (!row) return edit(key);
+    row.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    row.focus({ preventScroll: true });
+  }
   useEffect(() => {
     if (editing) goToEdit(editing);
   }, [editing]);
@@ -77,6 +85,7 @@ export function CaseView({ file, now }: { file: CaseFile; now: string }) {
       </Moves>
       <nav className={styles.places} aria-label="In this return">
         <a href="#attention">Needs your attention</a>
+        <a href="#computed">Computed return</a>
         <a href="#answers">Answers</a>
         <a href="#private">Private details</a>
         <a href="#consent">Consent</a>
@@ -88,6 +97,8 @@ export function CaseView({ file, now }: { file: CaseFile; now: string }) {
       <div className={styles.columns}>
         <div className={styles.record}>
           <AttentionList items={attention} gaps={gaps} status={kase.status} readOnly={readOnly} onShow={show} onFill={edit} onEnter={(key) => setWanted((w) => ({ key, n: (w?.n ?? 0) + 1 }))} />
+
+          <ComputedReturn computed={file.computed} taxYear={kase.taxYear} status={kase.status} groups={facts.ok ? groups : null} decisions={attention.filter((a) => a.group === 'decide' && a.evidence?.type === 'document').length} readOnly={readOnly} onAnswer={goToAnswer} />
 
           <section id="answers" aria-labelledby="answers-title" className={styles.section}>
             <h2 id="answers-title" tabIndex={-1} className={ui.title}>

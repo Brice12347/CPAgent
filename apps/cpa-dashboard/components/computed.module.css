@@ -1,0 +1,170 @@
+/* The computed return: a ledger in the order of the paper form. */
+
+.intro {
+  display: grid;
+  gap: 4px;
+  max-width: 75ch;
+}
+.outcome {
+  font-weight: 600;
+}
+
+.needs h3 {
+  padding-bottom: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.needs > ul > li,
+.more li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.needs p,
+.more li {
+  max-width: 80ch;
+}
+
+.lines {
+  width: 100%;
+  border-collapse: collapse;
+}
+.lines th,
+.lines td {
+  padding: 7px 16px 7px 0;
+  text-align: left;
+  vertical-align: baseline;
+  font-weight: 400;
+}
+.lines thead th {
+  color: var(--muted);
+}
+.lines thead th:nth-child(3),
+.lines td.amount {
+  text-align: right;
+}
+.lines tr > :last-child {
+  padding-right: 0;
+}
+.lines tbody tr:not(.part, .detail) {
+  border-top: 1px solid var(--line);
+}
+.lines .part th {
+  padding-top: 16px;
+  font-weight: 600;
+}
+.lines th.number {
+  width: 48px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.why,
+.payer {
+  display: block;
+  max-width: 70ch;
+}
+.why {
+  color: var(--muted);
+}
+.why b {
+  font-weight: 600;
+}
+.payer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 44ch;
+  font-variant-numeric: tabular-nums;
+}
+.lines td.amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lines tr[data-empty] .amount {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.lines .detail td {
+  padding: 0 0 14px 48px;
+}
+.detail dl {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-paper);
+  background: var(--faint);
+}
+.detail dl > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 2px 16px;
+}
+.detail dt {
+  font-weight: 600;
+}
+.detail dd {
+  display: grid;
+  gap: 6px;
+  max-width: 70ch;
+}
+.detail a {
+  color: var(--sky);
+  text-underline-offset: 3px;
+}
+.uses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+}
+
+.more summary {
+  color: var(--sky);
+  font-weight: 500;
+  cursor: pointer;
+}
+.more ul {
+  padding-top: 8px;
+}
+
+@container (max-width: 560px) {
+  .detail dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 620px) {
+  .lines thead {
+    display: none;
+  }
+  .lines tr {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding: 10px 0;
+  }
+  .lines th,
+  .lines td,
+  .lines th.number {
+    width: auto;
+    padding: 0;
+  }
+  .lines td:last-child {
+    grid-column: 2 / -1;
+    text-align: left;
+  }
+  .lines .part th,
+  .lines .detail td {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .more summary {
+    padding: 11px 0;
+  }
+}

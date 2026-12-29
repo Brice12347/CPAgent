@@ -69,7 +69,9 @@ export type TaxNeed = z.infer<typeof TaxNeed>;
 export const TaxConfirmation = z.object({
   id: z.string(),
   question: z.string(),
-  /** What the lines below assume. Null when no line rests on it. */
+  /** The assumption as one short sentence. Null when no line rests on it. */
+  statement: z.string().nullable(),
+  /** The assumed answer to the question, with what it means for the lines below. Null when no line rests on it. */
   assumed: z.string().nullable(),
   /** What happens to the tax if the assumption is wrong. */
   ifWrong: z.string(),

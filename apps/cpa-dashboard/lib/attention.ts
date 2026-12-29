@@ -90,7 +90,10 @@ function fromDocument(d: TaxDocumentDetail, active: ReadonlyMap<string, Fact> | 
     for (const i of f.items) {
       const where = `${i.label}, ${title}`;
       const fact = i.key ? active?.get(i.key) : undefined;
-      if (i.status === 'conflict' && i.value !== null) {
+      if (i.status === 'conflict' && i.value !== null && fact?.source.type === 'cpa' && fact.createdAt > d.updatedAt) {
+        // Recorded by the CPA after the form was decided on: they have seen both values.
+        out.push({ id: i.id, group: 'check', what: 'Settled by you', text: `${where}: the form says ${shown(i.value)}, and you recorded ${valueText(fact.key, fact.value)}.`, evidence: at(f.id, i.id) });
+      } else if (i.status === 'conflict' && i.value !== null) {
         out.push({ id: i.id, group: 'decide', what: 'Two different values', text: `${where}: the form says ${shown(i.value)}, ${active === null ? 'and the answer on file is another one, but the answers could not be loaded' : `on file is ${fact ? valueText(fact.key, fact.value) : 'nothing'}`}.`, evidence: at(f.id, i.id), ...(i.key && active ? { fill: i.key } : {}) });
       } else if ((i.status === 'missing' || i.status === 'rejected') && i.key && !fact) {
         out.push({ id: i.id, group: 'ask', what: 'Box without a value', text: `${where}: ${i.status === 'missing' ? 'could not be read' : 'was read wrong and left out'}${active ? ', and nobody has given it' : '. The answers could not be loaded, so somebody may have given it'}.`, evidence: at(f.id, i.id), ...(active ? { fill: i.key } : {}) });

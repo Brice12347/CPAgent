@@ -83,7 +83,7 @@ function Row({ caseId, group, row, readOnly, editing, onEdit, onShow }: { caseId
   const opener = useOpener(editing);
   return (
     <>
-      <tr id={`answer-${row.key}`} data-left={row.value === null ? '' : undefined}>
+      <tr id={`answer-${row.key}`} tabIndex={-1} data-left={row.value === null ? '' : undefined}>
         <th scope="row">{row.label}</th>
         <td data-label="Answer" className={styles.value}>
           {row.value ?? 'Left for you'}
@@ -191,7 +191,7 @@ function EditValue({ caseId, itemKey, label, current, onDone }: { caseId: string
     e.preventDefault();
     const parsed = interview.parseFactValue(def!, value);
     if (!parsed.ok) return setError(HINTS[def!.type] ? `This is not a valid value. What fits here: ${HINTS[def!.type]}.` : 'This is not a valid value.');
-    if (current && valueText(itemKey, parsed.value) === current.text) return setError('This is the value that is on file already.');
+    // The value on file may be entered again: that is how the CPA says it is right and the form is not.
     const res = await send(`/api/cases/${caseId}/facts`, { key: itemKey, value, note: note.trim(), ...(current ? { supersedes: current.id } : {}) });
     if (res.ok) onDone();
   }
@@ -221,7 +221,7 @@ function EditValue({ caseId, itemKey, label, current, onDone }: { caseId: string
         Where you have it from
         <input className={ui.input} value={note} onChange={(e) => setNote(e.target.value)} required maxLength={500} disabled={busy} autoComplete="off" aria-describedby={`${id}-note`} data-gramm="false" data-enable-grammarly="false" />
         <span id={`${id}-note`} className={ui.muted}>
-          For example “Phone call on January 12”. {current ? `${current.text} stays visible as the earlier value.` : ''}
+          For example “Phone call on January 12”, or “Checked against the paper” to confirm the value on file. {current ? `${current.text} stays visible as the earlier value.` : ''}
         </span>
       </label>
       <Problem>{error}</Problem>

@@ -1,4 +1,4 @@
-import type { cases, consent, documents, identity, interview, vault } from '@cpagent/contracts';
+import type { cases, consent, documents, identity, interview, tax, vault } from '@cpagent/contracts';
 
 export type Case = cases.Case;
 export type CaseStatus = cases.CaseStatus;
@@ -15,6 +15,8 @@ export type TaxDocument = documents.Document;
 export type TaxDocumentDetail = documents.DocumentDetail;
 export type TaxForm = documents.DocumentForm;
 export type TaxItem = documents.DocumentItem;
+export type Computed = tax.CaseReturn;
+export type TaxLine = tax.TaxLine;
 export type Identifier = vault.IdentifierSummary;
 
 /** Something that was loaded, or the reason it was not. A failure is never shown as "nothing". */
@@ -38,6 +40,8 @@ export type CaseFile = {
   /** Every fact, also the ones that were replaced. */
   facts: Part<Fact[]>;
   documents: Part<DocumentEntry[]>;
+  /** The return the tax engine works out. Null before the client has started. */
+  computed: Part<Computed | null>;
   identifiers: Part<Identifier[]>;
   consents: Part<Consent[]>;
   consentText: Part<ConsentText | null>;

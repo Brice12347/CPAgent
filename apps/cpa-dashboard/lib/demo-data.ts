@@ -3,8 +3,9 @@ import type { z } from 'zod';
 import { json } from '@cpagent/web-kit/api.ts';
 import { demoMask, demoProblem } from '@cpagent/web-kit/identifiers.ts';
 import { valueText } from './answers.ts';
+import demoReturn from './demo-return.json' with { type: 'json' };
 import { entryProblem } from './private.ts';
-import type { Case, CaseFile, Client, Collected, Consent, ConsentText, DocumentEntry, Fact, Identifier, Invitation, Message, Note, Overview, Part, TaxDocumentDetail, TaxForm, TaxItem } from './types.ts';
+import type { Case, CaseFile, Client, Collected, Computed, Consent, ConsentText, DocumentEntry, Fact, Identifier, Invitation, Message, Note, Overview, Part, TaxDocumentDetail, TaxForm, TaxItem } from './types.ts';
 
 /**
  * A made-up practice for demo mode. Every name, number and date is invented. Actions change it
@@ -263,6 +264,14 @@ function collect(facts: Fact[], notes: Note[]): Collected[] {
   );
 }
 
+/** Worked out once by the tax engine from Dana's first answers. It does not follow what is changed in demo mode. */
+function computed(kase: Case): Part<Computed | null> {
+  if (kase.status === 'open') return ok(null);
+  if (kase.taxYear !== demoReturn.taxYear) return { ok: false, error: 'tax_year_not_supported' };
+  if (kase.id !== db().cases[0]!.id) return { ok: false, error: 'not_in_demo' };
+  return ok({ ...(demoReturn as Omit<Computed, 'caseId' | 'caseStatus' | 'computedAt'>), caseId: kase.id, caseStatus: kase.status, computedAt: nowIso() });
+}
+
 export function demoCase(caseId: string): Part<CaseFile> {
   const kase = db().cases.find((c) => c.id === caseId);
   if (!kase) return { ok: false, error: 'case_not_found' };
@@ -278,6 +287,7 @@ export function demoCase(caseId: string): Part<CaseFile> {
     notes: fails ? down : ok(file.notes.filter((n) => !(n.deferred && file.facts.some((f) => f.key === n.factKey && f.status === 'active')))),
     facts: ok(file.facts),
     documents: fails ? down : ok(docs),
+    computed: fails ? down : computed(kase),
     identifiers: fails ? down : ok(file.identifiers),
     consents: fails ? down : ok(file.consents),
     consentText: demoConsentText(),

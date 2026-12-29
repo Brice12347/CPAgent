@@ -114,7 +114,7 @@ export function computeReturn(year: YearRules, record: cases.CaseRecord): tax.Co
         ? 'Not known until the interest and dividends of this return are known.'
         : required
           ? `Taxable interest or ordinary dividends are over ${usd(year.scheduleBOver)}.`
-          : `Neither taxable interest nor ordinary dividends are over ${usd(year.scheduleBOver)}. The other reasons for Schedule B are not checked: see toConfirm.`,
+          : `Neither taxable interest nor ordinary dividends are over ${usd(year.scheduleBOver)}. Other reasons for Schedule B, such as a foreign account, are not checked.`,
   };
   const partB = (section: string): [SourceId, string] => ['schedule_b', section];
   function payers(line: 'schedule_b.1' | 'schedule_b.5', items: Items, prefix: string, a: typeof interest, instructions: string) {

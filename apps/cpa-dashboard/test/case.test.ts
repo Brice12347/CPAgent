@@ -93,6 +93,19 @@ describe('attentionOf', () => {
     expect(kinds(file)).not.toContain('Box not read');
   });
 
+  it('no longer asks for a decision once the CPA has recorded a value after seeing both', () => {
+    const file = dana();
+    if (!file.facts.ok || !file.documents.ok) throw new Error('demo');
+    const wages = file.facts.data.find((f) => f.key === 'income.w2[0].wages')!;
+    wages.source = { type: 'cpa', note: 'Checked against the paper' };
+    wages.createdAt = NOW.toISOString();
+    expect(kinds(file)).not.toContain('Two different values');
+    expect(attentionOf(file, NOW).find((i) => i.what === 'Settled by you')).toMatchObject({ group: 'check' });
+    // Recorded before the form was decided on, it says nothing about the form.
+    for (const d of file.documents.data) if (d.detail.ok) d.detail.data.updatedAt = new Date(NOW.getTime() + 60_000).toISOString();
+    expect(kinds(file)).toContain('Two different values');
+  });
+
   it('shows both values of a conflict, and leads to the box', () => {
     const item = attentionOf(dana(), NOW).find((i) => i.what === 'Two different values')!;
     expect(item.text).toContain('$58,420.00');

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { interview, tax, type cases } from '@cpagent/contracts';
 import { computeReturn } from '../src/return.ts';
+import { confirmations } from '../src/confirmations.ts';
 import { YEAR_2026 } from '../src/years/2026.ts';
 import { CASE, client, compute, factsOf, line, values, without, type Answers } from './helpers.ts';
 
@@ -259,6 +260,12 @@ describe('assumptions', () => {
   it('warns about domestic partners in California, but does not split wages it cannot split', () => {
     const r = compute({ ...client('single', { w2: [[60_000, 5_000]] }), 'address.state': 'CA' });
     expect(line(r, '1a')).toMatchObject({ value: 60_000, assumptions: ['w2_kind', 'community_property'] });
+  });
+
+  it('states every assumption in a sentence, and only those', () => {
+    const all = Object.values(confirmations(YEAR_2026)) as Array<{ statement: string | null; assumed: string | null }>;
+    expect(all.every((c) => (c.statement === null) === (c.assumed === null))).toBe(true);
+    expect(compute(client('single', { w2: [[60_000, 5_000]] })).toConfirm.find((c) => c.id === 'w2_kind')!.statement).toBe('Every W-2 is an ordinary one.');
   });
 
   it('says so too while the state is not known', () => {

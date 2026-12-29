@@ -8,7 +8,7 @@ import { auth } from '@clerk/nextjs/server';
  * Request and response bodies carry client tax data, so nothing here logs them.
  */
 
-export type ServiceName = 'identity' | 'case' | 'consent' | 'vault' | 'interview' | 'documents';
+export type ServiceName = 'identity' | 'case' | 'consent' | 'vault' | 'interview' | 'documents' | 'tax-engine';
 
 const URL_ENV: Record<ServiceName, string> = {
   identity: 'IDENTITY_URL',
@@ -17,6 +17,7 @@ const URL_ENV: Record<ServiceName, string> = {
   vault: 'VAULT_URL',
   interview: 'INTERVIEW_URL',
   documents: 'DOCUMENTS_URL',
+  'tax-engine': 'TAX_ENGINE_URL',
 };
 
 export type ServiceResult = { status: number; body: unknown };
@@ -37,7 +38,11 @@ async function send<T>(service: ServiceName, method: Method, path: string, body:
   if (!token) return { status: 401, body: { error: 'unauthenticated' } };
 
   const base = process.env[URL_ENV[service]];
-  if (!base) throw new Error(`${URL_ENV[service]} is not set`);
+  // One missing address must not take down the parts of a page that come from other services.
+  if (!base) {
+    console.error(`${URL_ENV[service]} is not set`);
+    return { status: 502, body: { error: 'service_unavailable' } };
+  }
 
   const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept };
   if (body !== undefined) headers['content-type'] = isFile(body) ? body.type : 'application/json';

@@ -89,3 +89,4 @@ for (const name of others) {
 }
 await save(service, serviceEnv);
 console.log(`Added services/${service}/.env and told the other services about it. Restart npm run dev.`);
+if (service === 'tax-engine') console.log(`Add TAX_ENGINE_URL=${url} to apps/cpa-dashboard/.env.local too.`);

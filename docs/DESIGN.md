@@ -169,6 +169,11 @@ A reply can take a minute, because of the model's rate limit. The wait shows wha
   - A return can be opened for any year a client does not have yet, at their newest return. The year is on the button, an unusual one is pointed out, and when the usual year is taken nothing is chosen, because a year cannot be changed afterwards.
 - **A return** (`/cases/[caseId]`): the record on the left, the evidence on the right.
   - **Needs your attention** comes first, in three groups: *Decide* (on sand), *Unresolved with the client* and *Check*. One gap is listed once. After the interview, items that nobody answered are listed too, so a return ended early never looks complete. A tax form that was turned down is under *Check*, and an exact copy of an accepted form is named as one. The CPA can still use it.
+  - **Computed return** follows: the lines of Form 1040 in the order and under the headings of the paper, as the tax engine works them out now.
+    - The refund or the amount owed is one sentence, and always says how many assumptions it rests on. While something is missing, it says that there is no result yet.
+    - What is missing is said once, above the lines, with how many lines stay empty because of it.
+    - Each line shows its reason and its own assumptions. "Details" opens the question to confirm, the answers and lines it uses, and where the rule is published. Answers and lines are links.
+    - Lines that are $0 or empty are counted under the table and shown on request. Empty is never written as $0.
   - **Answers** are a table: item, answer, where it comes from. Every source is a control that opens the message or the box beside it, marks it with a ring and moves the focus there. "Back to the source" returns.
   - **A change** needs a value and a note on where it comes from. The earlier value stays, struck through, under the new one.
   - **The evidence panel** has two tabs, the conversation (read-only) and the tax forms. It stays in view and scrolls by itself. Below 980px it follows the record.
@@ -190,13 +195,13 @@ A reply can take a minute, because of the model's rate limit. The wait shows wha
 ### Rules
 
 - **A part that did not load says so,** in a red-bordered note in its own place, and "Needs your attention" then says that it may be incomplete. A failure never looks like "nothing".
-- **No tax is worked out and nothing is advised.** The page shows what was recorded, what was read and what is open.
+- **The page works out no tax and advises nothing.** It shows what was recorded, what was read, what is open, and the lines the tax engine computed, never without their assumptions.
 - **Focus is never lost.** Closing a question returns it to the control that opened it. When that control is gone, it goes to the heading or the card.
 - A question or a warning opens in place, under the control. There are no dialogs, except the browser's own before a page with an unsent invitation code is left.
 
 ### Demo mode
 
-`PORTAL_DEMO=1 npm run dev -w @cpagent/cpa-dashboard`, then port 3002. The practice is made up, and actions change it until the server restarts. Dana Whitfield's return has something of everything. Luis Ferrer's was ended early. Iris Novak's has parts that do not load.
+`PORTAL_DEMO=1 npm run dev -w @cpagent/cpa-dashboard`, then port 3002. The practice is made up, and actions change it until the server restarts. Dana Whitfield's return has something of everything, and the only computed return. That one is fixed: it does not follow changes made in demo mode. Luis Ferrer's was ended early. Iris Novak's has parts that do not load.
 
 ## Working with Impeccable
 

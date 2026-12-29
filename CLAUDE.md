@@ -39,7 +39,7 @@ PORTAL_DEMO=1 npm run dev -w @cpagent/cpa-dashboard       # CPA dashboard on :30
 
 The client portal (`apps/client-portal`) follows `docs/DESIGN.md`. It has three routes only. `/` shows signed-out visitors the landing page, and steps signed-in clients through join, consent and the interview. `/welcome` always shows the landing page, and the CPAgent name in the top bar leads there. `/sign-in` is where "Get started" leads. In the interview, SSNs, dates of birth and bank numbers are entered under "Private details" at the top of the page, never in the chat; use that name in all client-facing text and in the agent's prompt. Its `app/api` routes are a server-side proxy to the services.
 
-The CPA dashboard (`apps/cpa-dashboard`) is a separate app for the CPA: clients and invitations (`/`), one return (`/cases/[caseId]`) and the consent wording (`/consent`). Code both apps need, the proxy checks above all, lives in `packages/web-kit` and must not be copied into an app.
+The CPA dashboard (`apps/cpa-dashboard`) is a separate app for the CPA: clients and invitations (`/`), one return with its computed Form 1040 lines (`/cases/[caseId]`) and the consent wording (`/consent`). Code both apps need, the proxy checks above all, lives in `packages/web-kit` and must not be copied into an app.
 
 Terraform has no local install here. Run it through Docker:
 
