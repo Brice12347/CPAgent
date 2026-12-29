@@ -7,7 +7,7 @@ CREATE TABLE documents (
   -- Finds the same file sent twice. The file itself is in the file storage, encrypted.
   sha256 bytea NOT NULL,
   status text NOT NULL DEFAULT 'uploaded'
-    CHECK (status IN ('uploaded', 'scanning', 'reading', 'needs_review', 'confirmed', 'rejected', 'failed')),
+    CHECK (status IN ('uploaded', 'scanning', 'reading', 'needs_review', 'rejected', 'failed')),
   -- A code such as read_failed or malware, never text from the document.
   reason text,
   scanned_at timestamptz,
@@ -38,13 +38,11 @@ CREATE TABLE document_forms (
   flags text[] NOT NULL,
   -- Kinds of identifier seen on the form, never their values.
   identifiers_seen text[] NOT NULL,
-  decision text CHECK (decision IN ('accepted', 'rejected')),
-  -- Where its values went when it was accepted: 0 for income.w2[0].
-  item_index int,
-  CHECK ((decision IS NOT DISTINCT FROM 'accepted') = (item_index IS NOT NULL)),
+  -- Set by a person. That a form was accepted is known only to the case service, where its values are.
+  rejected boolean NOT NULL DEFAULT false,
   UNIQUE (document_id, position)
 );
-CREATE INDEX document_forms_accepted ON document_forms (case_id) WHERE decision = 'accepted';
+CREATE INDEX document_forms_case ON document_forms (case_id);
 
 -- One box of a form. Identifiers are dropped before anything is stored here.
 CREATE TABLE document_items (
@@ -57,7 +55,16 @@ CREATE TABLE document_items (
   value jsonb,
   confidence double precision,
   flags text[] NOT NULL,
-  status text NOT NULL CHECK (status IN ('open', 'recorded', 'matched', 'conflict', 'rejected', 'missing')),
-  CHECK ((value IS NULL) = (status = 'missing')),
   UNIQUE (form_id, position)
+);
+
+-- What is on the paper but not recorded: other forms, and filled boxes we do not read. For the CPA.
+CREATE TABLE document_not_read (
+  document_id uuid NOT NULL REFERENCES documents (id),
+  position int NOT NULL,
+  form text NOT NULL,
+  box text,
+  page int,
+  amount double precision,
+  PRIMARY KEY (document_id, position)
 );

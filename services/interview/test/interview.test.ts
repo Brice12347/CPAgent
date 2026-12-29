@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { cases, consent, llm, vault } from '@cpagent/contracts';
+import { HttpError } from '@cpagent/service-kit';
 import { createTestAuth, createTestDatabase, memoryAudit } from '@cpagent/service-kit/testing';
 import { toLlmMessages } from '../src/agent.ts';
 import { buildApp } from '../src/app.ts';
@@ -42,6 +43,10 @@ const ports: InterviewPorts = {
   },
   recordFact: async (caseId, req) => {
     const current = facts.find((f) => f.key === req.key && f.status === 'active');
+    // As in the case service: what a paper or the CPA confirmed stays, and so does the name it stands under.
+    const place = /^(.*\[\d+\]\.)employer_name$/.exec(req.key)?.[1];
+    const confirmed = (f: cases.Fact) => f.status === 'active' && f.source.type !== 'answer';
+    if (current && req.source.type === 'answer' && (confirmed(current) || (place && facts.some((f) => f.key.startsWith(place) && confirmed(f))))) throw new HttpError(502, 'fact_confirmed', undefined, 409);
     if (current) current.status = 'superseded';
     facts.push({
       id: randomUUID(),
@@ -700,6 +705,20 @@ describe('items the client cannot answer', () => {
     await post('/messages', { text: 'yes, 9000' });
     const flags = (await notes()).filter((n: { kind: string }) => n.kind === 'flag');
     expect(flags).toEqual([expect.objectContaining({ factKey: wages, text: expect.stringContaining('9000') })]);
+  });
+
+  it('does not rename an employer whose amounts came from a document', async () => {
+    const [name, wages] = ['income.w2[0].employer_name', 'income.w2[0].wages'];
+    await ports.recordFact(CASE, { key: wages, value: 40000, source: { type: 'document', documentId: randomUUID(), field: 'box 1', confidence: 0.99 } });
+    script = [{ calls: [['record_fact', { key: name, value: 'Beta LLC' }]] }, { content: 'Your CPA will look at that.' }];
+    await post('/messages', { text: 'the employer is Beta LLC' });
+    expect(facts.find((f) => f.key === name && f.status === 'active')?.value).toBe('Acme');
+    expect(await notes()).toEqual([expect.objectContaining({ kind: 'flag', factKey: name })]);
+    // Another W-2 is not affected, and neither is a name that was still missing.
+    await ports.recordFact(CASE, { key: 'income.w2_count', value: 2, source: { type: 'answer', messageId: randomUUID() } });
+    script = [{ calls: [['record_fact', { key: 'income.w2[1].employer_name', value: 'Beta LLC' }]] }, { content: 'What is its EIN?' }];
+    await post('/messages', { text: 'the second one is Beta LLC' });
+    expect(facts.find((f) => f.key === 'income.w2[1].employer_name' && f.status === 'active')?.value).toBe('Beta LLC');
   });
 
   it('drops a note that the client does not know something once they have said it', async () => {

@@ -81,13 +81,22 @@ export const DocumentItem = z.object({
 });
 export type DocumentItem = z.infer<typeof DocumentItem>;
 
+/** Something a form could be the same as. */
+export const LookAlike = z.object({
+  /** Cite this in the answer. It names what was shown, so it no longer fits once that has changed. */
+  ref: z.string(),
+  /** Where it is in the case, for example income.w2[0]. Null for another form of the same file that is not in the case yet: then ref is its id. */
+  place: z.string().nullable(),
+});
+export type LookAlike = z.infer<typeof LookAlike>;
+
 export const DocumentForm = z.object({
   id: Uuid,
   kind: FormKind,
   decision: z.enum(['accepted', 'rejected']).nullable(),
   flags: z.array(FormFlag),
-  /** With possible_duplicate or unclear_match: what it could be the same as, for example income.w2[0]. */
-  resembles: z.array(z.string()),
+  /** What it could be the same as. With possible_duplicate or unclear_match, the person must say. */
+  resembles: z.array(LookAlike),
   /** Identifiers seen on the form. Only that they were there: the values are never kept. */
   identifiersSeen: z.array(z.enum(['taxpayer_id', 'account_number'])),
   items: z.array(DocumentItem),
@@ -107,42 +116,46 @@ export const Document = z.object({
 });
 export type Document = z.infer<typeof Document>;
 
-export const DocumentDetail = Document.extend({ forms: z.array(DocumentForm) });
+/** Something on the paper that CPAgent does not record: a kind of form, or a filled box. For the CPA. */
+export const NotRead = z.object({
+  /** For example 1099-NEC, or 1099-INT. */
+  form: z.string(),
+  /** For example "box 3". Null when the whole form is not read. */
+  box: z.string().nullable(),
+  page: z.number().nullable(),
+  /** Amounts only. Text is never shown here, because it could be an identifier. */
+  amount: z.number().nullable(),
+});
+export type NotRead = z.infer<typeof NotRead>;
+
+export const DocumentDetail = Document.extend({ forms: z.array(DocumentForm), notRead: z.array(NotRead) });
 export type DocumentDetail = z.infer<typeof DocumentDetail>;
 
 /**
- * The client's or the CPA's decision on the forms of a document. A form is accepted as a whole;
- * boxes that were read wrong are dropped, and the interview asks for them.
+ * The client's or the CPA's decision on one form. It is accepted as a whole; boxes that were read
+ * wrong are dropped, and the interview asks for them.
  */
-export const ReviewRequest = z
+export const FormDecision = z
   .object({
-    forms: z
-      .array(
-        z
-          .object({
-            id: Uuid,
-            decision: z.enum(['accept', 'reject']),
-            drop: z.array(Uuid).max(20).default([]),
-            /** The answer when a form looks like one the case has: it is a form of its own... */
-            separate: z.boolean().default(false),
-            /** ...or it is the same as this one, for example income.w2[0]. */
-            sameAs: z.string().max(40).optional(),
-          })
-          .refine((f) => !(f.separate && f.sameAs), 'a form cannot be both separate and the same'),
-      )
-      .min(1)
-      .max(50),
+    id: Uuid,
+    decision: z.enum(['accept', 'reject']),
+    drop: z.array(Uuid).max(20).default([]),
+    /** The answer when it looks like something the case has: separate from all of these (every ref that was shown)... */
+    separateFrom: z.array(z.string().max(140)).max(50).optional(),
+    /** ...or the same as this one. */
+    sameAs: z.string().max(140).optional(),
   })
-  .refine((r) => new Set(r.forms.map((f) => f.id)).size === r.forms.length, 'a form can be decided once');
-export type ReviewRequest = z.infer<typeof ReviewRequest>;
+  .refine((f) => !(f.separateFrom && f.sameAs), 'a form cannot be both separate and the same');
+export type FormDecision = z.infer<typeof FormDecision>;
 
-/**
- * The 409 answer when a person must say whether a form is separate or the same as another. Go by
- * this list, not by an earlier one: it depends on the boxes that were dropped.
- */
+export const ReviewRequest = z
+  .object({ forms: z.array(FormDecision).min(1).max(50) })
+  .refine((r) => new Set(r.forms.map((f) => f.id)).size === r.forms.length, 'a form can be decided once');
+
+/** The 409 answer when a person must say whether a form is separate or the same as another. Nothing was recorded from it. */
 export const ReviewQuestion = z.object({
   error: z.enum(['possible_duplicate', 'unclear_match']),
   formId: Uuid,
-  resembles: z.array(z.string()),
+  resembles: z.array(LookAlike),
 });
 export type ReviewQuestion = z.infer<typeof ReviewQuestion>;

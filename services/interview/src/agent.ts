@@ -106,18 +106,6 @@ async function executeTool(ctx: TurnContext, call: llm.ToolCall, deferrable: Def
       if (!messageId) {
         return { result: 'Error: the client has not stated this value. Record only what the client typed, exactly; ask them if needed.' };
       }
-      // A person confirmed what is on file from a document, or the CPA entered it. An answer in the
-      // chat does not replace that: the two disagree, so the CPA decides.
-      if (current && current.source.type !== 'answer') {
-        const text = `The client answered ${JSON.stringify(parsed.value)} for ${key}, which differs from the value on file. The value on file was kept.`;
-        const known = (await store.notes(caseId)).some((n) => n.kind === 'flag' && n.factKey === key && n.text === text);
-        if (!known) {
-          await write(AGENT, 'interview.note_added', { kind: 'flag', factKey: key, deferred: false }, (db) =>
-            store.addNote(db, { caseId, tenantId: caseAccess.tenantId, kind: 'flag', text, factKey: key, deferred: false }),
-          );
-        }
-        return { result: `Kept the value on file for ${key}, and flagged the difference for the CPA. Do not record it again. Tell the client their CPA will look at it.`, repeat: known };
-      }
       try {
         await ports.recordFact(caseId, {
           key,
@@ -127,7 +115,16 @@ async function executeTool(ctx: TurnContext, call: llm.ToolCall, deferrable: Def
         });
       } catch (err) {
         const code = err instanceof Error && 'code' in err ? String(err.code) : 'error';
-        return { result: `Error: the fact was not recorded (${code}).` };
+        if (code !== 'fact_confirmed') return { result: `Error: the fact was not recorded (${code}).` };
+        // A paper or the CPA stands behind the value on file. The two disagree, so the CPA decides.
+        const text = `The client answered ${JSON.stringify(parsed.value)} for ${key}, which differs from the value on file. The value on file was kept.`;
+        const known = (await store.notes(caseId)).some((n) => n.kind === 'flag' && n.factKey === key && n.text === text);
+        if (!known) {
+          await write(AGENT, 'interview.note_added', { kind: 'flag', factKey: key, deferred: false }, (db) =>
+            store.addNote(db, { caseId, tenantId: caseAccess.tenantId, kind: 'flag', text, factKey: key, deferred: false }),
+          );
+        }
+        return { result: `Kept the value on file for ${key}, and flagged the difference for the CPA. Do not record it again. Tell the client their CPA will look at it.`, repeat: known };
       }
       return { result: `Recorded ${key} = ${JSON.stringify(parsed.value)}.` };
     }

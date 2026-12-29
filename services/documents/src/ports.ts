@@ -1,14 +1,18 @@
 import { z } from 'zod';
 import { cases, consent, type documents } from '@cpagent/contracts';
-import type { ServiceClient } from '@cpagent/service-kit';
+import { HttpError, type ServiceClient } from '@cpagent/service-kit';
 import type { AnalyzeResult } from './mapping.ts';
 
 /** What the documents service needs from other services. Tests replace these with stubs. */
 export type DocumentsPorts = {
   getCase(caseId: string): Promise<cases.CaseAccess | null>;
   consentStatus(caseId: string): Promise<consent.ConsentStatus>;
-  listFacts(caseId: string): Promise<cases.Fact[]>;
-  recordFact(caseId: string, req: cases.RecordFactRequest): Promise<void>;
+  /** What the case holds: the only source for what is accepted, and where. */
+  record(caseId: string): Promise<cases.CaseRecord>;
+  /** Records a whole form or nothing. */
+  recordForm(caseId: string, req: cases.RecordFormRequest): Promise<void>;
+  /** Takes back a form that added no facts. */
+  withdrawForm(caseId: string, formId: string, req: cases.WithdrawFormRequest): Promise<void>;
 };
 
 /** Which document a stored file belongs to. The encryption is bound to it. */
@@ -45,9 +49,22 @@ export function remotePorts(client: ServiceClient): DocumentsPorts {
     },
     consentStatus: (caseId) =>
       client.request('consent', { method: 'GET', path: `/internal/cases/${caseId}/consent-status`, schema: consent.ConsentStatus }),
-    listFacts: (caseId) => client.request('case', { method: 'GET', path: `/cases/${caseId}/facts`, schema: z.array(cases.Fact) }),
-    async recordFact(caseId, req) {
-      await client.request('case', { method: 'POST', path: `/cases/${caseId}/facts`, body: req, schema: cases.Fact });
+    record: (caseId) => client.request('case', { method: 'GET', path: `/internal/cases/${caseId}/record`, schema: cases.CaseRecord }),
+    async recordForm(caseId, req) {
+      await decided(client.request('case', { method: 'POST', path: `/internal/cases/${caseId}/forms`, body: req, schema: cases.RecordedForm }));
+    },
+    async withdrawForm(caseId, formId, req) {
+      await decided(client.request('case', { method: 'POST', path: `/internal/cases/${caseId}/forms/${formId}/withdraw`, body: req, schema: z.object({ withdrawn: z.boolean() }) }));
     },
   };
+}
+
+/** The case service's refusals are answers for the person, not failures. */
+async function decided<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch (err) {
+    if (err instanceof HttpError && err.upstreamStatus === 409) throw new HttpError(409, err.code);
+    throw err;
+  }
 }

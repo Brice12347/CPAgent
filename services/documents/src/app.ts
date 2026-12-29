@@ -18,9 +18,9 @@ import {
 } from '@cpagent/service-kit';
 import { detectType } from './file-type.ts';
 import type { DocumentsPorts, FileStorage } from './ports.ts';
-import { sameValue } from './placement.ts';
-import { isFrom, planReview, slotKey, type PlannedForm } from './review.ts';
-import { toDocument, type DocumentRow, type FormWithItems, type Store } from './store.ts';
+import { KEY_PREFIX } from './mapping.ts';
+import { afterwards, boxStatus, planForm, previewForm, recordedFlags, valuesOf, type Situation } from './review.ts';
+import { toDocument, type DocumentRow, type Store } from './store.ts';
 import { deleteRejectedFiles, refOf } from './worker.ts';
 
 export type DocumentsDeps = AuthDeps & {
@@ -70,38 +70,52 @@ export function buildApp(deps: DocumentsDeps): FastifyInstance {
   const record = (p: UserPrincipal, row: Pick<DocumentRow, 'id' | 'tenant_id' | 'case_id'>, action: string, metadata: Record<string, string | number | null> = {}) =>
     audit.record({ tenantId: row.tenant_id, actor: actorOf(p), action, subject: { type: 'document', id: row.id }, caseId: row.case_id, metadata });
 
-  /** What the person sees. For forms that can still be accepted, it says what they would be asked now. */
+  /** The case as it is now, with what was read from the forms recorded in it. */
+  async function situationOf(caseId: string, db?: Queryable): Promise<Situation> {
+    const record = await ports.record(caseId);
+    const forms = await store.formsById(record.forms.map((f) => f.formId), db);
+    const boxes = new Map(record.forms.map((f) => [f.formId, f.boxes]));
+    return { record, read: new Map(forms.map((f) => [f.id, Object.fromEntries(Object.entries(valuesOf(f)).filter(([field]) => field in boxes.get(f.id)!))])) };
+  }
+
+  /** A document is confirmed once each of its forms is in the case or rejected. */
+  const withStatus = (row: DocumentRow, forms: Array<{ id: string; rejected: boolean }>, record: cases.CaseRecord): documents.Document => {
+    const decided = forms.length > 0 && forms.every((f) => f.rejected || record.forms.some((r) => r.formId === f.id));
+    return { ...toDocument(row), ...(row.status === 'needs_review' && decided ? { status: 'confirmed' } : {}) };
+  };
+
+  /** What the person sees. What is accepted, and where, is what the case says, not what this service remembers. */
   async function detail(row: DocumentRow): Promise<documents.DocumentDetail> {
-    const forms = await store.forms(row.id);
-    // Rejected ones last: they take no place from the others.
-    const waiting = [...forms.filter((f) => !f.decision), ...forms.filter((f) => f.decision === 'rejected')];
-    const preview =
-      waiting.length > 0 && row.status !== 'rejected'
-        ? planReview(row, waiting.map((form) => ({ form, request: { id: form.id, decision: 'accept' as const, drop: [], separate: false } })), await ports.listFacts(row.case_id), await store.heldPlaces(row.case_id, []))
-        : [];
+    const [forms, situation, notRead] = await Promise.all([store.forms(row.id), situationOf(row.case_id), store.notRead(row.id)]);
+    const none = { flags: [] as documents.FormFlag[], resembles: [] as documents.LookAlike[] };
     return documents.DocumentDetail.parse({
-      ...toDocument(row),
+      ...withStatus(row, forms, situation.record),
+      notRead,
       forms: forms.map((f) => {
-        const plan = preview.find((p) => p.form.id === f.id);
+        const recorded = situation.record.forms.find((r) => r.formId === f.id);
+        const asked = recorded ? { ...none, flags: recordedFlags(f, situation.record) } : row.status === 'needs_review' ? previewForm(f, forms, situation) : none;
         return {
           id: f.id,
           kind: f.kind,
-          decision: f.decision,
-          flags: plan ? plan.flags : f.flags,
-          resembles: (plan?.resembles ?? []).map((i) => slotKey(f.kind, i)),
+          decision: recorded ? 'accepted' : f.rejected ? 'rejected' : null,
+          flags: [...f.flags, ...asked.flags],
+          resembles: asked.resembles,
           identifiersSeen: f.identifiers_seen,
-          items: f.items.map((i) => ({
-            id: i.id,
-            field: i.field,
-            key: f.item_index === null ? null : `${slotKey(f.kind, f.item_index)}.${i.field}`,
-            label: interview.definitionFor(`${slotKey(f.kind, 0)}.${i.field}`)?.label ?? i.field,
-            box: i.box,
-            page: i.page,
-            value: i.value,
-            confidence: i.confidence,
-            flags: i.flags,
-            status: i.status,
-          })),
+          items: f.items.map((i) => {
+            const status = i.value === null ? 'missing' : recorded ? boxStatus(f, i, recorded, situation.record) : f.rejected ? 'rejected' : 'open';
+            return {
+              id: i.id,
+              field: i.field,
+              key: recorded ? `${recorded.place}.${i.field}` : null,
+              label: interview.definitionFor(`${KEY_PREFIX[f.kind]}[0].${i.field}`)?.label ?? i.field,
+              box: i.box,
+              page: i.page,
+              value: i.value,
+              confidence: i.confidence,
+              flags: status === 'conflict' ? [...i.flags, 'conflict'] : i.flags,
+              status,
+            };
+          }),
         };
       }),
     });
@@ -148,9 +162,9 @@ export function buildApp(deps: DocumentsDeps): FastifyInstance {
   app.get('/cases/:caseId/documents', { preHandler: guard.user(['client', 'cpa']) }, async (req) => {
     const p = userPrincipal(req);
     const c = await loadCase(p, CaseParams.parse(req.params).caseId);
-    const rows = await store.list(c.id);
+    const [rows, forms, record] = await Promise.all([store.list(c.id), store.formsOfCase(c.id), ports.record(c.id)]);
     await audit.record({ tenantId: c.tenantId, actor: actorOf(p), action: 'documents.list_viewed', subject: { type: 'case', id: c.id }, caseId: c.id, metadata: { count: rows.length } });
-    return rows.map(toDocument);
+    return rows.map((row) => withStatus(row, forms.filter((f) => f.document_id === row.id), record));
   });
 
   app.get('/documents/:id', { preHandler: guard.user(['client', 'cpa']) }, async (req) => {
@@ -178,75 +192,78 @@ export function buildApp(deps: DocumentsDeps): FastifyInstance {
 
   // ---- Deciding ----
 
-  /** Records an accepted form. A value the case already has is never replaced: a different one is a conflict for the CPA. */
-  async function recordForm(db: Queryable, row: DocumentRow, plan: PlannedForm, facts: cases.Fact[]) {
-    for (const item of plan.form.items) {
-      const flags = item.flags.filter((f) => f !== 'conflict');
-      if (item.value === null) continue;
-      if (plan.dropped.includes(item.id)) {
-        await store.decideItem(db, item.id, 'rejected', flags);
-        continue;
-      }
-      const key = `${slotKey(plan.form.kind, plan.index!)}.${item.field}`;
-      const known = facts.find((f) => f.key === key);
-      if (known) {
-        // From this document: an earlier try recorded it, and stopped before it was noted here.
-        const status = !sameValue(known.value, item.value) ? 'conflict' : isFrom(row, known) ? 'recorded' : 'matched';
-        await store.decideItem(db, item.id, status, status === 'conflict' ? [...flags, 'conflict'] : flags);
-        continue;
-      }
-      try {
-        const field = item.page ? `${item.box}, page ${item.page}` : item.box;
-        await ports.recordFact(row.case_id, { key, value: item.value, source: { type: 'document', documentId: row.id, field, confidence: item.confidence ?? 0 } });
-      } catch (err) {
-        const code = err instanceof HttpError ? err.code : null;
-        if (code === 'case_not_accepting_facts') throw new HttpError(409, code);
-        // Someone recorded this fact a moment ago: the place may be theirs. Trying again looks afresh.
-        if (code === 'fact_exists') throw new HttpError(409, 'case_changed', 'The case has just changed. Try again.');
-        throw err;
-      }
-      await store.decideItem(db, item.id, 'recorded', flags);
-    }
-  }
+  /** Holds a document and its case: it cannot be rejected meanwhile, nor two copies accepted at once. */
+  const withDocument = <T>(id: string, caseId: string, fn: (db: Queryable, row: DocumentRow) => Promise<T>) =>
+    withTransaction(store.pool, async (db) => {
+      const locked = (await store.get(id, db, true))!;
+      await store.lockCase(db, caseId);
+      return fn(db, locked);
+    });
 
-  /** Forms are decided one by one, but each as a whole. Nothing is recorded while anything asked for is in doubt. */
+  /**
+   * Takes a form back before it is rejected, also when the case shows none: a write we stopped
+   * waiting for may still be running there. This one waits for it, and is refused if it went in.
+   */
+  const takeBack = async (caseId: string, formId: string, userId: string, refusal: string) => {
+    try {
+      await ports.withdrawForm(caseId, formId, { userId, notAfter: soon() });
+    } catch (err) {
+      if (err instanceof HttpError && err.code === 'form_has_facts') throw new HttpError(409, refusal);
+      throw err;
+    }
+  };
+
+  /**
+   * Decides forms, each as a whole. Every accepted form is one write in the case service, which
+   * also audits it, and nothing about it is kept here: if anything fails, the case says what
+   * happened, and the same request can be sent again.
+   */
   app.post('/documents/:id/review', { preHandler: guard.user(['client', 'cpa']) }, async (req, reply) => {
     const p = userPrincipal(req);
     const body = documents.ReviewRequest.parse(req.body);
     const { row, c } = await loadDocument(p, IdParams.parse(req.params).id);
     assertOpen(p, c);
 
-    const result = await withTransaction(store.pool, async (db): Promise<DocumentRow | PlannedForm> => {
-      // Both held until the end: the document cannot be rejected meanwhile, nor two copies accepted at once.
-      const locked = await store.get(row.id, db, true);
-      if (locked?.status !== 'needs_review' && locked?.status !== 'confirmed') throw new HttpError(409, 'not_in_review');
-      await store.lockCase(db, row.case_id);
+    const question = await withDocument(row.id, row.case_id, async (db, locked): Promise<documents.ReviewQuestion | null> => {
+      if (locked.status !== 'needs_review') throw new HttpError(409, 'not_in_review');
       const forms = await store.forms(row.id, db);
-      const chosen = forms.flatMap((form: FormWithItems) => body.forms.filter((f) => f.id === form.id).map((request) => ({ form, request })));
+      const chosen = forms.flatMap((form) => body.forms.filter((f) => f.id === form.id).map((decision) => ({ form, decision })));
       if (chosen.length < body.forms.length) throw new HttpError(400, 'unknown_form');
-      const facts = await ports.listFacts(row.case_id);
-      const plans = planReview(locked, chosen, facts, await store.heldPlaces(row.case_id, body.forms.map((f) => f.id), db));
-      const refused = plans.find((plan) => plan.refused);
-      if (refused?.resembles.length) return refused;
-      if (refused) throw new HttpError(refused.refused!.startsWith('unknown') ? 400 : 409, refused.refused!);
 
-      for (const plan of plans) {
-        const { form, index } = plan;
-        if (index === null) for (const item of form.items) await store.decideItem(db, item.id, item.value === null ? 'missing' : 'rejected', item.flags);
-        else await recordForm(db, locked, plan, facts);
-        await store.decideForm(db, form.id, index === null ? 'rejected' : 'accepted', index, plan.flags);
-        await record(p, locked, 'documents.form_decided', { form: form.id, decision: index === null ? 'rejected' : 'accepted', place: index, answer: plan.answer, dropped: plan.dropped.length });
+      // First everything is worked out as if it were done. Nothing is recorded while any of it is in doubt.
+      const now = await situationOf(row.case_id, db);
+      let later = now;
+      for (const { form, decision } of chosen) {
+        const recorded = now.record.forms.find((f) => f.formId === form.id);
+        if (decision.decision === 'reject') {
+          if (recorded && Object.values(recorded.boxes).includes('recorded')) throw new HttpError(409, 'already_recorded');
+          continue;
+        }
+        const plan = planForm(form, decision, later);
+        if ('refused' in plan) {
+          if (plan.resembles.length > 0) return documents.ReviewQuestion.parse({ error: plan.refused, formId: form.id, resembles: plan.resembles });
+          throw new HttpError(plan.refused.startsWith('unknown') ? 400 : 409, plan.refused);
+        }
+        later = afterwards(form, plan, later);
       }
-      const waiting = forms.some((f) => !f.decision && !body.forms.some((d) => d.id === f.id));
-      if (waiting || locked.status === 'confirmed') return locked;
-      await record(p, locked, 'documents.status_changed', { from: 'needs_review', to: 'confirmed', reason: null });
-      return store.setStatus(db, row.id, 'confirmed');
+
+      for (const [i, { form, decision }] of chosen.entries()) {
+        if (decision.decision === 'reject') {
+          await takeBack(row.case_id, form.id, p.userId, 'already_recorded');
+          if (form.rejected) continue;
+          await store.rejectForm(db, form.id);
+          await record(p, locked, 'documents.form_rejected', { form: form.id });
+          continue;
+        }
+        // The case has changed since the forms before this one went in.
+        const plan = planForm(form, decision, i === 0 ? now : await situationOf(row.case_id, db));
+        if ('refused' in plan) throw new HttpError(409, 'case_changed', 'The case has just changed. Look at the document again.');
+        if ('request' in plan) await ports.recordForm(row.case_id, { ...plan.request, userId: p.userId, notAfter: soon() });
+      }
+      return null;
     });
-    if ('resembles' in result) {
-      const resembles = result.resembles.map((i) => slotKey(result.form.kind, i));
-      return reply.status(409).send(documents.ReviewQuestion.parse({ error: result.refused, formId: result.form.id, resembles }));
-    }
-    return detail(result);
+    if (question) return reply.status(409).send(question);
+    return detail((await store.get(row.id))!);
   });
 
   /** For the wrong file. The stored file is deleted; the record that it existed stays. */
@@ -254,12 +271,12 @@ export function buildApp(deps: DocumentsDeps): FastifyInstance {
     const p = userPrincipal(req);
     const { row, c } = await loadDocument(p, IdParams.parse(req.params).id);
     assertOpen(p, c);
-    const updated = await withTransaction(store.pool, async (db) => {
-      const locked = await store.get(row.id, db, true);
-      if (!locked || locked.status === 'rejected') throw new HttpError(409, 'already_rejected');
-      // A fact must always lead back to its document, including one a stopped review left behind.
-      const recorded = (await store.forms(row.id, db)).some((f) => f.items.some((i) => i.status === 'recorded'));
-      if (recorded || (await ports.listFacts(row.case_id)).some((f) => isFrom(locked, f))) throw new HttpError(409, 'document_in_use');
+    const updated = await withDocument(row.id, row.case_id, async (db, locked) => {
+      if (locked.status === 'rejected') throw new HttpError(409, 'already_rejected');
+      // A fact must always lead back to its document. First a look, so that nothing is taken back in vain.
+      const mine = (await ports.record(row.case_id)).forms.filter((f) => f.documentId === row.id);
+      if (mine.some((f) => Object.values(f.boxes).includes('recorded'))) throw new HttpError(409, 'document_in_use');
+      for (const form of await store.forms(row.id, db)) await takeBack(row.case_id, form.id, p.userId, 'document_in_use');
       await record(p, locked, 'documents.status_changed', { from: locked.status, to: 'rejected', reason: 'wrong_document' });
       return store.setStatus(db, row.id, 'rejected', 'wrong_document');
     });
@@ -283,3 +300,7 @@ export function buildApp(deps: DocumentsDeps): FastifyInstance {
 
   return app;
 }
+/** Less than the service client waits, so a write that starts after we gave up is refused. */
+const WRITE_WITHIN_MS = 4_500;
+const soon = () => new Date(Date.now() + WRITE_WITHIN_MS).toISOString();
+

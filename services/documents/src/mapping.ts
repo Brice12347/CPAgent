@@ -41,6 +41,9 @@ export type ProposedForm = {
   items: ProposedItem[];
 };
 
+/** What a file holds: the forms we record, and what is on the paper besides. */
+export type Reading = { forms: ProposedForm[]; notRead: documents.NotRead[] };
+
 /** The part of the fact catalog each form fills, for example income.w2[i].wages. */
 export const KEY_PREFIX: Record<documents.FormKind, string> = {
   w2: 'income.w2',
@@ -77,7 +80,8 @@ function item(kind: documents.FormKind, map: FieldMap, fields: Record<string, An
   const raw = def.type === 'money' ? (typeof f?.valueNumber === 'number' ? String(f.valueNumber) : '') : (f?.valueString ?? '').replace(/\s+/g, ' ').trim();
   // An EIN needs its hyphen: nine digits in a row could be an SSN printed in the wrong box.
   const parsed = raw ? interview.parseFactValue(def, raw) : null;
-  if (findIdentifiers(raw).length > 0) return none(['no_value', 'identifier_removed']);
+  // The text is checked as well: read as a number, an SSN loses a zero at its start.
+  if (findIdentifiers([raw, f?.content ?? '']).length > 0) return none(['no_value', 'identifier_removed']);
   if (!parsed?.ok || typeof parsed.value === 'boolean') return none(['no_value']);
 
   const confidence = Math.round((f?.confidence ?? 0) * 1000) / 1000;
@@ -97,14 +101,20 @@ function formFlags(fields: Record<string, AnalyzedField>, taxYear: number): docu
 
 /**
  * Turns an analyze result into proposed facts. SSNs, other taxpayer ids and account numbers are
- * dropped here: only that one was on the form is kept. Forms of other kinds are left out.
+ * dropped here: only that one was on the form is kept.
  */
-export function mapAnalyzeResult(result: AnalyzeResult, taxYear: number): ProposedForm[] {
+export function mapAnalyzeResult(result: AnalyzeResult, taxYear: number): Reading {
+  const notRead: documents.NotRead[] = [];
   const w2s: Array<{ boxes: Map<string, string>; form: ProposedForm }> = [];
-  return (result.documents ?? []).flatMap((doc): ProposedForm[] => {
+  const forms = (result.documents ?? []).flatMap((doc): ProposedForm[] => {
     const fields = doc.fields ?? {};
     const kind = kindOf(doc.docType);
-    if (!kind) return [];
+    if (!kind) {
+      const form = /^[\w-]{1,30}$/.exec(doc.docType.replace(/^.*tax\.us\./i, '').replace(/^(\d{4})-?([A-Z]+)$/i, '$1-$2'))?.[0];
+      const page = Object.values(fields).find((f) => f.boundingRegions?.length)?.boundingRegions?.[0]?.pageNumber ?? null;
+      notRead.push({ form: form ?? 'another form', box: null, page, amount: null });
+      return [];
+    }
     const flags = formFlags(fields, taxYear);
 
     const seen: ProposedForm['identifiersSeen'] = [];
@@ -117,6 +127,7 @@ export function mapAnalyzeResult(result: AnalyzeResult, taxYear: number): Propos
       const twin = w2s.find((w) => isCopy(w.boxes, boxes));
       if (!twin) {
         w2s.push({ boxes, form });
+        notRead.push(...otherBoxes('W-2', fields));
         return [form];
       }
       twin.form.items = twin.form.items.map((i, n) => ((form.items[n]!.confidence ?? 0) > (i.confidence ?? 0) ? form.items[n]! : i));
@@ -133,13 +144,74 @@ export function mapAnalyzeResult(result: AnalyzeResult, taxYear: number): Propos
             { field: 'ordinary', box: '1099-DIV box 1a', path: ['Box1a'] },
             { field: 'qualified', box: '1099-DIV box 1b', path: ['Box1b'] },
           ]];
-    return (rows.length > 0 ? rows : [fields]).map((row) => ({
+    const lines = rows.length > 0 ? rows : [fields];
+    notRead.push(...lines.flatMap((row) => otherBoxes(name, row)));
+    return lines.map((row) => ({
       kind,
       flags,
       identifiersSeen: seen,
       items: [item(kind, { ...PAYER, box: `${name} payer` }, fields), ...boxes.map((m) => item(kind, m, row))],
     }));
   });
+  return { forms, notRead };
+}
+
+/**
+ * The boxes that need no mention, by form. Everything else that is filled in is listed for the CPA,
+ * so a box we forgot, or one the IRS adds, shows up instead of disappearing. Left out are:
+ * - what is recorded, and who the paper is from and to;
+ * - boxes almost every W-2 has that change nothing on the federal return: social security and
+ *   Medicare wages and tax, and the state and local part;
+ * - box 12 codes that only inform (retirement deferrals, health coverage cost, life insurance that
+ *   is already in the wages), and the retirement plan mark.
+ */
+const NO_MENTION: Record<string, ReadonlySet<string>> = {
+  'W-2': new Set(['W2FormVariant', 'TaxYear', 'W2Copy', 'Employee', 'Employer', 'ControlNumber', 'VerificationCode', 'WagesTipsAndOtherCompensation', 'FederalIncomeTaxWithheld', 'SocialSecurityWages', 'SocialSecurityTaxWithheld', 'MedicareWagesAndTips', 'MedicareTaxWithheld', 'IsRetirementPlan', 'StateTaxInfos', 'LocalTaxInfos', 'IsCorrected']),
+  '1099-INT': new Set(['TaxYear', 'Payer', 'Recipient', 'Box1', 'Transactions', 'IsCorrected', 'IsFactaFilingRequired', 'StateTaxesWithheld']),
+  '1099-DIV': new Set(['TaxYear', 'Payer', 'Recipient', 'Box1a', 'Box1b', 'Transactions', 'IsCorrected', 'Box11', 'StateTaxesWithheld']),
+};
+const QUIET_CODES = new Set(['C', 'D', 'E', 'F', 'G', 'S', 'AA', 'BB', 'DD', 'EE']);
+const W2_BOXES: Record<string, string> = {
+  SocialSecurityTips: 'box 7',
+  AllocatedTips: 'box 8',
+  DependentCareBenefits: 'box 10',
+  NonQualifiedPlans: 'box 11',
+  IsStatutoryEmployee: 'box 13, statutory employee',
+  IsThirdPartySickPay: 'box 13, third-party sick pay',
+  Other: 'box 14',
+};
+
+function otherBoxes(form: string, fields: Record<string, AnalyzedField>): documents.NotRead[] {
+  return Object.entries(fields).flatMap(([name, f]): documents.NotRead[] => {
+    if (NO_MENTION[form]!.has(name)) return [];
+    const note = (box: string, from: AnalyzedField): documents.NotRead => {
+      // An amount, unless its digits could be an SSN or account number read in the wrong box.
+      const n = from.valueNumber;
+      const amount = typeof n === 'number' && findIdentifiers([String(n), from.content ?? '']).length === 0 ? n : null;
+      return { form, box, page: (from.boundingRegions ?? f.boundingRegions)?.[0]?.pageNumber ?? null, amount };
+    };
+    if (form === 'W-2' && name === 'AdditionalInfo') {
+      return (f.valueArray ?? []).flatMap((line) => {
+        const { LetterCode: letters, Amount: amount } = line.valueObject ?? {};
+        const code = (letters?.valueString ?? letters?.content ?? '').trim().toUpperCase();
+        if (QUIET_CODES.has(code) || (!code && !(amount && isFilled(amount)))) return [];
+        return [note(/^[A-Z]{1,2}$/.test(code) ? `box 12, code ${code}` : 'box 12', amount ?? line)];
+      });
+    }
+    if (!isFilled(f)) return [];
+    const box = form === 'W-2' ? W2_BOXES[name] : /^Box(\d+[a-z]?)$/.exec(name)?.[1]?.replace(/^/, 'box ');
+    return [note(box ?? (/^[A-Za-z0-9]{1,40}$/.test(name) ? name : 'another box'), f)];
+  });
+}
+
+/** Zero, an empty box and an unmarked checkbox say nothing. */
+function isFilled(f: AnalyzedField): boolean {
+  if (typeof f.valueNumber === 'number') return f.valueNumber !== 0;
+  if (typeof f.valueBoolean === 'boolean') return f.valueBoolean;
+  if (f.valueArray) return f.valueArray.some(isFilled);
+  if (f.valueObject) return Object.values(f.valueObject).some(isFilled);
+  const text = (f.valueString ?? f.content ?? '').trim().toLowerCase();
+  return text !== '' && text !== 'false' && text !== ':unselected:';
 }
 
 /** Every box of a form as text, by its path. Kept in memory only: it holds the SSN. */

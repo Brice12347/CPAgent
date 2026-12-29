@@ -97,11 +97,13 @@ export function createWorker(deps: WorkerDeps) {
       throw new ReadingFailed('read_failed');
     });
     // From here on only the mapped values are used: the raw result holds SSNs.
-    const forms = mapAnalyzeResult(result, c.taxYear);
-    if (forms.length === 0) throw new ReadingFailed('no_known_form');
+    const reading = mapAnalyzeResult(result, c.taxYear);
     // A second check of everything about to be stored. The mapping has already dropped identifiers.
-    if (findIdentifiers(forms.map((f) => f.items.map((i) => String(i.value)))).length > 0) throw new ReadingFailed('identifier_found');
-    await move(doc, lease, 'needs_review', { also: (db) => store.saveForms(db, { id: doc.id, caseId: doc.case_id }, forms) });
+    if (findIdentifiers([reading.forms.map((f) => f.items.map((i) => String(i.value))), reading.notRead.map((n) => [n.form, n.box, String(n.amount)])]).length > 0) throw new ReadingFailed('identifier_found');
+    const save = { also: (db: Queryable) => store.saveReading(db, { id: doc.id, caseId: doc.case_id }, reading) };
+    // With none of our forms on it there is nothing to decide, but the CPA still sees what it was.
+    if (reading.forms.length === 0) await move(doc, lease, 'failed', { reason: 'no_known_form', ...save });
+    else await move(doc, lease, 'needs_review', save);
   }
 
   /** Works on one document. Returns false when none is waiting. */

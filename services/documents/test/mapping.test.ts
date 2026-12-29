@@ -4,7 +4,8 @@ import { sample1099Div, sample1099Int, samplePdf, sampleW2 } from '../src/fakes.
 import { mapAnalyzeResult, type AnalyzedField } from '../src/mapping.ts';
 
 const field = (over: AnalyzedField): AnalyzedField => ({ confidence: 0.99, boundingRegions: [{ pageNumber: 2 }], ...over });
-const map = (...documents: Parameters<typeof mapAnalyzeResult>[0]['documents'] & {}) => mapAnalyzeResult({ documents }, 2026);
+const read = (...documents: Parameters<typeof mapAnalyzeResult>[0]['documents'] & {}) => mapAnalyzeResult({ documents }, 2026);
+const map = (...documents: Parameters<typeof read>) => read(...documents).forms;
 const item = (forms: ReturnType<typeof map>, name: string) => forms[0]!.items.find((i) => i.field === name)!;
 
 describe('mapAnalyzeResult', () => {
@@ -17,6 +18,14 @@ describe('mapAnalyzeResult', () => {
       { field: 'wages', box: 'W-2 box 1', page: 1, value: 58240, confidence: 0.97, flags: [] },
       { field: 'federal_withholding', box: 'W-2 box 2', page: 1, value: 6115.32, confidence: 0.97, flags: [] },
     ]);
+  });
+
+  it('drops an SSN that lost its first zero when it was read as a number', () => {
+    const ssn = field({ valueNumber: 12345678, content: '012-34-5678' });
+    const result = read(sampleW2({ FederalIncomeTaxWithheld: ssn, SocialSecurityTips: ssn }));
+    expect(item(result.forms, 'federal_withholding')).toMatchObject({ value: null, flags: ['no_value', 'identifier_removed'] });
+    expect(result.notRead).toEqual([expect.objectContaining({ box: 'box 7', amount: null })]);
+    expect(JSON.stringify(result)).not.toContain('12345678');
   });
 
   it('maps every transaction of a 1099-INT, and both boxes of a 1099-DIV', () => {
@@ -58,10 +67,46 @@ describe('mapAnalyzeResult', () => {
     expect(item(map(sampleW2({ WagesTipsAndOtherCompensation: { valueNumber: 5 } })), 'wages')).toMatchObject({ confidence: 0, flags: ['low_confidence'], page: null });
   });
 
-  it('flags the wrong or an unreadable year, corrected and territory forms, and leaves out other forms', () => {
+  it('flags the wrong or an unreadable year, corrected and territory forms', () => {
     expect(map(sampleW2({ TaxYear: field({ valueString: '2025' }) }))[0]!.flags).toEqual(['wrong_tax_year']);
     expect(map(sampleW2({ TaxYear: undefined, IsCorrected: field({ valueBoolean: true }), W2FormVariant: field({ valueString: 'W-2GU' }) }))[0]!.flags).toEqual(['tax_year_unreadable', 'corrected_form', 'territory_form']);
-    expect(map({ docType: 'tax.us.1099NEC', fields: {} }, { docType: 'tax.us.w4', fields: {} })).toEqual([]);
+  });
+});
+
+describe('what is not read', () => {
+  const amount = (valueNumber: number) => field({ valueNumber });
+  const text = (valueString: string) => field({ valueString });
+  const boxes = (...d: Parameters<typeof read>) => read(...d).notRead.map((n) => [n.form, n.box, n.amount]);
+
+  it('says nothing about an ordinary W-2 or 1099', () => {
+    const usual = sampleW2({
+      SocialSecurityWages: amount(58240), SocialSecurityTaxWithheld: amount(3610.88), MedicareWagesAndTips: amount(58240), MedicareTaxWithheld: amount(844.48),
+      SocialSecurityTips: amount(0), Other: text(' '), IsRetirementPlan: text('true'), IsStatutoryEmployee: text('false'), ControlNumber: text('0AB12'),
+      AdditionalInfo: { valueArray: [{ valueObject: { LetterCode: text('D'), Amount: amount(3000) } }, { valueObject: { LetterCode: text('DD'), Amount: amount(9000) } }, { valueObject: {} }] },
+      StateTaxInfos: { valueArray: [{ valueObject: { State: text('CA'), StateIncomeTax: amount(2100) } }] },
+    });
+    expect(boxes(usual, sample1099Int(), sample1099Div())).toEqual([]);
+  });
+
+  it('lists every other filled box, also one it has never heard of', () => {
+    const unusual = sampleW2({
+      SocialSecurityTips: amount(120), DependentCareBenefits: amount(5000), IsStatutoryEmployee: text('true'), Other: text('UNION 40.00 123-45-6789'), BrandNewBox: amount(7),
+      AdditionalInfo: { valueArray: [{ valueObject: { LetterCode: text('W'), Amount: amount(1200) } }, { valueObject: { Amount: amount(3) } }] },
+    });
+    expect(boxes(unusual)).toEqual([
+      ['W-2', 'box 7', 120], ['W-2', 'box 10', 5000], ['W-2', 'box 13, statutory employee', null], ['W-2', 'box 14', null], ['W-2', 'BrandNewBox', 7],
+      ['W-2', 'box 12, code W', 1200], ['W-2', 'box 12', 3],
+    ]);
+    const bank = sample1099Int();
+    Object.assign(bank.fields!['Transactions']!.valueArray![0]!.valueObject!, { Box3: amount(700), Box4: amount(0), Box7: text('Canada'), IsFactaFilingRequired: field({ valueBoolean: false }) });
+    expect(boxes(bank)).toEqual([['1099-INT', 'box 3', 700], ['1099-INT', 'box 7', null]]);
+  });
+
+  it('names forms of other kinds, and keeps no digits that could be an identifier', () => {
+    expect(boxes({ docType: 'tax.us.1099NEC', fields: { Recipient: text('123-45-6789') } }, { docType: 'prebuilt-tax.us.1098E' }, { docType: 'tax.us.1099SSA' }, { docType: 'x 123-45-6789 y' })).toEqual([
+      ['1099-NEC', null, null], ['1098-E', null, null], ['1099-SSA', null, null], ['another form', null, null],
+    ]);
+    expect(boxes(sampleW2({ AllocatedTips: amount(123456789) }))).toEqual([['W-2', 'box 8', null]]);
   });
 });
 

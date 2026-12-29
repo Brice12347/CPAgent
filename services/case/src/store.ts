@@ -24,6 +24,26 @@ type FactRow = {
   created_at: Date;
 };
 
+type FormRow = {
+  form_id: string;
+  document_id: string;
+  place: string;
+  boxes: cases.RecordedForm['boxes'];
+  answer: cases.RecordedForm['answer'];
+  recorded_by: string;
+  created_at: Date;
+};
+
+export const toForm = (r: FormRow): cases.RecordedForm => ({
+  formId: r.form_id,
+  documentId: r.document_id,
+  place: r.place,
+  boxes: r.boxes,
+  answer: r.answer,
+  recordedBy: r.recorded_by,
+  createdAt: iso(r.created_at),
+});
+
 export const toCase = (r: CaseRow): cases.Case => ({
   id: r.id,
   tenantId: r.tenant_id,
@@ -104,12 +124,29 @@ export function createStore(pool: Pool) {
       return rows[0]!;
     },
 
-    async listFacts(caseId: string, includeSuperseded: boolean) {
-      const { rows } = await pool.query<FactRow>(
+    async listFacts(caseId: string, includeSuperseded: boolean, db: Queryable = pool) {
+      const { rows } = await db.query<FactRow>(
         `SELECT * FROM facts WHERE case_id = $1 AND ($2 OR status = 'active') ORDER BY created_at, id`,
         [caseId, includeSuperseded],
       );
       return rows;
+    },
+
+    async listForms(db: Queryable, caseId: string) {
+      const { rows } = await db.query<FormRow>(`SELECT * FROM recorded_forms WHERE case_id = $1 AND withdrawn_at IS NULL ORDER BY created_at, id`, [caseId]);
+      return rows;
+    },
+
+    async insertForm(db: Queryable, caseId: string, f: Pick<cases.RecordFormRequest, 'formId' | 'documentId' | 'place' | 'answer' | 'separateFrom' | 'userId'> & { boxes: cases.RecordedForm['boxes'] }) {
+      const { rows } = await db.query<FormRow>(
+        `INSERT INTO recorded_forms (case_id, form_id, document_id, place, boxes, answer, separate_from, recorded_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+        [caseId, f.formId, f.documentId, f.place, JSON.stringify(f.boxes), f.answer, f.separateFrom, f.userId],
+      );
+      return rows[0]!;
+    },
+
+    async withdrawForm(db: Queryable, formId: string, userId: string) {
+      await db.query(`UPDATE recorded_forms SET withdrawn_at = now(), withdrawn_by = $2 WHERE form_id = $1 AND withdrawn_at IS NULL`, [formId, userId]);
     },
   };
 }

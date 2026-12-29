@@ -1,6 +1,6 @@
 import type { documents } from '@cpagent/contracts';
 import { iso, type Pool, type Queryable } from '@cpagent/service-kit';
-import type { ProposedForm } from './mapping.ts';
+import type { Reading } from './mapping.ts';
 
 export type DocumentRow = {
   id: string;
@@ -20,10 +20,10 @@ export type FormRow = {
   id: string;
   document_id: string;
   position: number;
+  case_id: string;
   kind: documents.FormKind;
-  decision: documents.DocumentForm['decision'];
-  item_index: number | null;
   flags: documents.FormFlag[];
+  rejected: boolean;
   identifiers_seen: documents.DocumentForm['identifiersSeen'];
 };
 export type ItemRow = {
@@ -36,7 +36,6 @@ export type ItemRow = {
   value: string | number | null;
   confidence: number | null;
   flags: documents.ItemFlag[];
-  status: documents.ItemStatus;
 };
 export type FormWithItems = FormRow & { items: ItemRow[] };
 
@@ -53,6 +52,11 @@ export const toDocument = (r: DocumentRow): documents.Document => ({
   createdAt: iso(r.created_at),
   updatedAt: iso(r.updated_at),
 });
+
+async function withItems(db: Queryable, forms: FormRow[]): Promise<FormWithItems[]> {
+  const { rows } = await db.query<ItemRow>(`SELECT * FROM document_items WHERE form_id = ANY($1) ORDER BY position`, [forms.map((f) => f.id)]);
+  return forms.map((f) => ({ ...f, items: rows.filter((i) => i.form_id === f.id) }));
+}
 
 export function createStore(pool: Pool) {
   return {
@@ -122,19 +126,13 @@ export function createStore(pool: Pool) {
       await db.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [caseId]);
     },
 
-    /** The places taken by accepted forms of the case, without the given forms. */
-    async heldPlaces(caseId: string, except: string[], db: Queryable = pool) {
-      const { rows } = await db.query<{ kind: documents.FormKind; item_index: number }>(
-        `SELECT f.kind, f.item_index FROM document_forms f JOIN documents d ON d.id = f.document_id
-         WHERE f.case_id = $1 AND f.decision = 'accepted' AND d.status <> 'rejected' AND f.id <> ALL($2)`,
-        [caseId, except],
-      );
-      return rows;
-    },
-
     /** Replaces what an earlier, interrupted reading of the document left. */
-    async saveForms(db: Queryable, doc: { id: string; caseId: string }, forms: ProposedForm[]) {
+    async saveReading(db: Queryable, doc: { id: string; caseId: string }, { forms, notRead }: Reading) {
       await db.query(`DELETE FROM document_forms WHERE document_id = $1`, [doc.id]);
+      await db.query(`DELETE FROM document_not_read WHERE document_id = $1`, [doc.id]);
+      for (const [i, n] of notRead.entries()) {
+        await db.query(`INSERT INTO document_not_read (document_id, position, form, box, page, amount) VALUES ($1, $2, $3, $4, $5, $6)`, [doc.id, i, n.form, n.box, n.page, n.amount]);
+      }
       for (const [position, f] of forms.entries()) {
         const { rows } = await db.query<{ id: string }>(
           `INSERT INTO document_forms (document_id, case_id, position, kind, flags, identifiers_seen) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
@@ -142,19 +140,15 @@ export function createStore(pool: Pool) {
         );
         for (const [i, item] of f.items.entries()) {
           await db.query(
-            `INSERT INTO document_items (form_id, position, field, box, page, value, confidence, flags, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-            [rows[0]!.id, i, item.field, item.box, item.page, item.value === null ? null : JSON.stringify(item.value), item.confidence, item.flags, item.value === null ? 'missing' : 'open'],
+            `INSERT INTO document_items (form_id, position, field, box, page, value, confidence, flags) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            [rows[0]!.id, i, item.field, item.box, item.page, item.value === null ? null : JSON.stringify(item.value), item.confidence, item.flags],
           );
         }
       }
     },
 
-    async decideForm(db: Queryable, formId: string, decision: 'accepted' | 'rejected', itemIndex: number | null, flags: documents.FormFlag[]) {
-      await db.query(`UPDATE document_forms SET decision = $2, item_index = $3, flags = $4 WHERE id = $1`, [formId, decision, itemIndex, flags]);
-    },
-
-    async decideItem(db: Queryable, itemId: string, status: documents.ItemStatus, flags: documents.ItemFlag[]) {
-      await db.query(`UPDATE document_items SET status = $2, flags = $3 WHERE id = $1`, [itemId, status, flags]);
+    async rejectForm(db: Queryable, formId: string) {
+      await db.query(`UPDATE document_forms SET rejected = true WHERE id = $1`, [formId]);
     },
 
     /** Rejected documents whose file is still stored. */
@@ -170,11 +164,22 @@ export function createStore(pool: Pool) {
 
     async forms(documentId: string, db: Queryable = pool): Promise<FormWithItems[]> {
       const forms = await db.query<FormRow>(`SELECT * FROM document_forms WHERE document_id = $1 ORDER BY position`, [documentId]);
-      const items = await db.query<ItemRow>(
-        `SELECT i.* FROM document_items i JOIN document_forms f ON f.id = i.form_id WHERE f.document_id = $1 ORDER BY f.position, i.position`,
-        [documentId],
-      );
-      return forms.rows.map((f) => ({ ...f, items: items.rows.filter((i) => i.form_id === f.id) }));
+      return withItems(db, forms.rows);
+    },
+
+    async formsById(ids: string[], db: Queryable = pool): Promise<FormWithItems[]> {
+      const forms = await db.query<FormRow>(`SELECT * FROM document_forms WHERE id = ANY($1)`, [ids]);
+      return withItems(db, forms.rows);
+    },
+
+    async formsOfCase(caseId: string) {
+      const { rows } = await pool.query<FormRow>(`SELECT * FROM document_forms WHERE case_id = $1`, [caseId]);
+      return rows;
+    },
+
+    async notRead(documentId: string) {
+      const { rows } = await pool.query<documents.NotRead>(`SELECT form, box, page, amount FROM document_not_read WHERE document_id = $1 ORDER BY position`, [documentId]);
+      return rows;
     },
   };
 }
