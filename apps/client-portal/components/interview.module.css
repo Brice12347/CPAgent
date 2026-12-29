@@ -1,18 +1,58 @@
-/* The interview: one centered conversation column and a chat bar docked at the bottom. */
+/* The interview: the conversation with the message box docked at its foot, and the client's answers
+   on a sheet of paper beside it. On small screens the sheet opens in a panel. */
+
+.desk {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.beside {
+  display: none;
+}
+
+.onlyWide {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .desk {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(330px, 33vw, 420px);
+    column-gap: clamp(36px, 5vw, 72px);
+    padding-inline: var(--inset);
+    /* The columns already share the bar's edges, so nothing inside adds a gutter. */
+    --gutter: 0px;
+  }
+
+  .beside {
+    display: block;
+    position: sticky;
+    top: var(--bar);
+    align-self: start;
+    height: calc(100dvh - var(--bar));
+    padding: 32px 0;
+  }
+
+  .onlyWide {
+    display: inline;
+  }
+
+  .progress.onlySmall {
+    display: none;
+  }
+}
 
 .progress {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -22,113 +62,204 @@
   width: 100%;
   max-width: calc(var(--column) + 2 * var(--gutter));
   margin-inline: auto;
-  padding: 56px var(--gutter) 32px;
+  padding: 48px var(--gutter) 24px;
 }
 
 .intro {
   display: grid;
-  gap: 20px;
-  padding-bottom: 16px;
+  gap: 12px;
+}
+
+.intro h1 {
+  font-size: clamp(32px, 4vw, 44px);
+}
+
+.intro p {
+  max-width: 54ch;
+  color: var(--muted);
 }
 
 .log {
   display: grid;
-  gap: 28px;
+  gap: 24px;
 }
 
-/* Agent messages: plain text, marked by a small point of light. */
+/* The agent speaks in plain text at the left. A mark beside it takes its own space when one exists. */
 .agent {
-  display: grid;
-  grid-template-columns: 20px 1fr;
-  align-items: start;
+  display: flex;
+  align-items: flex-start;
   gap: 12px;
-}
-
-.mark {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 26px;
-  color: var(--accent);
-  filter: drop-shadow(0 0 5px rgba(139, 140, 248, 0.5));
-}
-
-.mark svg {
-  width: 13px;
-  height: 13px;
-}
-
-.markActive {
-  animation: breathe 1.6s ease-in-out infinite;
-}
-
-@keyframes breathe {
-  0%,
-  100% {
-    opacity: 0.4;
-    transform: scale(0.85) rotate(0deg);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1) rotate(45deg);
-  }
+  max-width: 62ch;
 }
 
 .agentText {
-  color: var(--text);
-  font-size: 16px;
-  line-height: 1.65;
+  min-width: 0;
+  font-size: 18px;
+  line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.writing {
-  padding-top: 3px;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+/* ---- While CPAgent works ---- */
+
+.activity {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
 }
 
-/* Client messages: one step lighter, on the right. */
+.phrase {
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+/* The old phrase and the new one share a place while they change over. */
+.swap {
+  display: inline-grid;
+  white-space: nowrap;
+}
+
+.swap > span {
+  grid-area: 1 / 1;
+}
+
+.in {
+  animation: phrase-in 620ms 180ms ease-out backwards;
+}
+
+.out {
+  opacity: 0;
+  animation: phrase-out 360ms ease-in;
+}
+
+@keyframes phrase-in {
+  from {
+    opacity: 0;
+    filter: blur(5px);
+  }
+}
+
+@keyframes phrase-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    filter: blur(5px);
+  }
+}
+
+/* A line of handwriting, written and lifted away. */
+.pen {
+  display: block;
+  width: 132px;
+  height: 18px;
+  color: var(--sky);
+}
+
+.pen path {
+  stroke-dasharray: 100;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pen path {
+    animation: pen 3600ms cubic-bezier(0.4, 0.1, 0.5, 0.95) infinite;
+  }
+}
+
+@keyframes pen {
+  0% {
+    stroke-dashoffset: 100;
+  }
+  55%,
+  68% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -100;
+  }
+}
+
+.noted {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  font-size: 16px;
+  list-style: none;
+}
+
+.noted li {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.noted span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Beside the chat, the sheet shows them. */
+@media (min-width: 1000px) {
+  .noted {
+    display: none;
+  }
+}
+
+.long {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .noted li,
+  .long {
+    animation: phrase-in 620ms ease-out backwards;
+  }
+}
+
+/* The client's own words: a blue slip at the right. */
 .client {
   display: flex;
   justify-content: flex-end;
 }
 
 .bubble {
-  max-width: min(80%, 520px);
-  padding: 10px 16px;
-  border: 1px solid var(--line);
-  border-radius: 18px 18px 6px 18px;
-  background: var(--raised);
-  color: var(--text);
-  font-size: 16px;
-  line-height: 1.55;
+  max-width: min(82%, 54ch);
+  padding: 11px 18px;
+  border-radius: 14px;
+  background: var(--mine);
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .sending {
-  opacity: 0.6;
+  background: #dde9f5;
+  color: var(--muted);
 }
 
-.secure {
-  display: grid;
-  gap: 12px;
-}
-
-/* ---- Docked chat bar ---- */
+/* ---- Message box ---- */
 
 .dock {
   position: sticky;
   bottom: 0;
   z-index: 5;
   margin-top: auto;
-  padding: 40px var(--gutter) max(20px, env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(14, 15, 17, 0) 0%, var(--bg) 44px);
+  padding: 12px var(--gutter) max(18px, env(safe-area-inset-bottom));
+  background: var(--ground);
+}
+
+/* Words scrolling under the box fade out just above it. */
+.dock::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 100%;
+  height: 28px;
+  background: linear-gradient(0deg, var(--ground), rgba(234, 241, 248, 0));
+  pointer-events: none;
 }
 
 .dockInner {
@@ -141,52 +272,47 @@
 
 .notice {
   padding: 12px 16px;
-  border: 1px solid rgba(236, 154, 149, 0.3);
-  border-radius: var(--radius-input);
-  background: rgba(236, 154, 149, 0.07);
-  color: var(--text);
-  font-size: 14px;
-  line-height: 1.5;
+  border: 1px solid #e3b3af;
+  border-radius: var(--radius);
+  background: var(--error-ground);
+  font-size: 16px;
 }
 
 .composer {
   display: flex;
   align-items: flex-end;
-  gap: 10px;
-  padding: 8px 8px 8px 18px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-card);
-  background: linear-gradient(180deg, #232427 0%, #1c1d20 100%);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  gap: 8px;
+  padding: 7px 7px 7px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--paper);
 }
 
 .composer:focus-within {
-  border-color: rgba(139, 140, 248, 0.75);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.04) inset,
-    0 0 0 3px rgba(139, 140, 248, 0.16);
+  border-color: var(--sky);
+  outline: 3px solid var(--sky);
+  outline-offset: -1px;
 }
 
 .textarea {
   flex: 1;
   min-width: 0;
-  min-height: 36px;
+  min-height: 44px;
   max-height: 168px;
-  padding: 7px 0;
+  padding: 10px 0;
   border: 0;
   background: transparent;
-  color: var(--text);
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.4;
   resize: none;
 }
 
 .textarea::placeholder {
   color: var(--muted);
+  opacity: 1;
 }
 
-/* The bar's own border shows focus, so the textarea needs no second ring. */
+/* The box's own edge shows focus, so the textarea needs no second ring. */
 .textarea:focus-visible {
   outline: none;
 }
@@ -195,22 +321,26 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border: 0;
-  border-radius: 50%;
-  background: var(--text);
-  color: var(--bg);
-  transition: background-color 120ms ease, color 120ms ease;
+  border-radius: 9px;
+  background: var(--sky);
+  color: #fff;
+  transition: background-color 120ms ease-out;
+}
+
+.send:hover {
+  background: var(--sky-press);
 }
 
 .send svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
 }
 
 .send:disabled {
-  background: rgba(255, 255, 255, 0.1);
+  background: #d5dfe9;
   color: var(--muted);
   cursor: not-allowed;
 }

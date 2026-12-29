@@ -5,11 +5,13 @@ import type { ChatMessage, ConsentText, InterviewState, PortalView, SecureAction
  * Synthetic fixtures for demo mode. Every name, number and date here is invented.
  */
 
-export const DEMO_STEPS = ['join', 'consent', 'interview', 'secure', 'finished'] as const;
+/** `slow` answers like the real model at its rate limit; `bank` has just been told yes to direct deposit. */
+export const DEMO_STEPS = ['landing', 'join', 'consent', 'interview', 'secure', 'bank', 'slow', 'finished'] as const;
 export type DemoStep = (typeof DEMO_STEPS)[number];
 
 const CASE_ID = '00000000-0000-4000-8000-000000000001';
 const NAME = 'Dana Whitfield';
+const BANK_REPLY = 'Thank you. Please add the routing number, account type and account number in the private details at the top of the page.';
 const TAX_YEAR = 2025;
 
 const at = (minute: number) => new Date(Date.UTC(2026, 0, 20, 15, minute)).toISOString();
@@ -36,7 +38,7 @@ const CONVERSATION: ChatMessage[] = [
   msg('client', '6,115.32', 5),
   msg(
     'agent',
-    'Thanks. I also need your Social Security number and your date of birth. Please enter them in the secure fields below, not in the chat. I never see those values.',
+    'Thanks. I also need your Social Security number and your date of birth. Please enter them in the private details at the top of the page, not in the chat. I never see those values.',
     5,
   ),
 ];
@@ -44,12 +46,35 @@ const CONVERSATION: ChatMessage[] = [
 const SSN: SecureAction = { type: 'secure_identifier', kind: 'ssn', subject: 'taxpayer', label: "Taxpayer's SSN or ITIN" };
 const DOB: SecureAction = { type: 'secure_identifier', kind: 'date_of_birth', subject: 'taxpayer', label: "Taxpayer's date of birth" };
 
-function state(messages: ChatMessage[], actions: InterviewState['actions'], remaining: number): InterviewState {
+const BANK: SecureAction[] = [
+  { type: 'secure_identifier', kind: 'bank_routing', subject: 'refund', label: 'Routing number for the refund account' },
+  { type: 'secure_identifier', kind: 'bank_account_type', subject: 'refund', label: 'Account type for the refund account' },
+  { type: 'secure_identifier', kind: 'bank_account', subject: 'refund', label: 'Account number for the refund account' },
+];
+
+type Collected = NonNullable<InterviewState['collected']>;
+const RECORDED: Collected = [
+  { key: 'filing.status', group: 'About you', label: 'Filing status', value: 'Single' },
+  { key: 'taxpayer.first_name', group: 'About you', label: 'First name', value: 'Dana' },
+  { key: 'taxpayer.last_name', group: 'About you', label: 'Last name', value: 'Whitfield' },
+  { key: 'income.w2_count', group: 'Wages', label: 'W-2 forms', value: '1' },
+  { key: 'income.w2[0].employer_name', group: 'W-2 from Harbor & Pine Outfitters', label: 'Employer', value: 'Harbor & Pine Outfitters' },
+  { key: 'income.w2[0].wages', group: 'W-2 from Harbor & Pine Outfitters', label: 'Wages', value: '$58,240.00' },
+  { key: 'income.w2[0].federal_withholding', group: 'W-2 from Harbor & Pine Outfitters', label: 'Federal tax withheld', value: '$6,115.32' },
+];
+const DEPOSIT: Collected = [{ key: 'refund.direct_deposit', group: 'Refund', label: 'Direct deposit', value: 'Yes' }];
+
+const SAVED_SSN = { kind: 'ssn', subject: 'taxpayer', label: SSN.label, masked: '***-**-4821' } as const;
+const SAVED_DOB = { kind: 'date_of_birth', subject: 'taxpayer', label: DOB.label, masked: '****-**-**' } as const;
+
+type Extra = Pick<InterviewState, 'collected' | 'savedDetails'>;
+function state(messages: ChatMessage[], actions: InterviewState['actions'], remaining: number, extra: Extra = { collected: RECORDED, savedDetails: [] }): InterviewState {
   return {
     caseId: CASE_ID,
     messages,
     actions,
     progress: { remaining, identifiersRemaining: actions.filter((a) => a.type === 'secure_identifier').length },
+    ...extra,
   };
 }
 
@@ -71,7 +96,7 @@ export const DEMO_CONSENT_TEXT: ConsentText = {
   createdAt: at(0),
 };
 
-export function demoView(step: DemoStep): PortalView {
+export function demoView(step: Exclude<DemoStep, 'landing'>): PortalView {
   const base = { name: NAME, caseId: CASE_ID, taxYear: TAX_YEAR };
   switch (step) {
     case 'join':
@@ -82,11 +107,25 @@ export function demoView(step: DemoStep): PortalView {
       return {
         step: 'interview',
         ...base,
-        interview: state(CONVERSATION, [DOB], 9),
-        saved: [{ kind: 'ssn', subject: 'taxpayer', label: SSN.label, masked: '***-**-4821' }],
+        interview: state(CONVERSATION, [DOB], 9, { collected: RECORDED, savedDetails: [SAVED_SSN] }),
+        saved: [SAVED_SSN],
       };
     case 'secure':
       return { step: 'interview', ...base, interview: state(CONVERSATION, [SSN, DOB], 9), saved: [] };
+    case 'bank':
+      return {
+        step: 'interview',
+        ...base,
+        interview: state(
+          [...CONVERSATION, msg('agent', 'Would you like any refund paid straight into your bank account?', 6), msg('client', 'Yes please.', 7), msg('agent', BANK_REPLY, 7)],
+          BANK,
+          4,
+          { collected: [...RECORDED, ...DEPOSIT], savedDetails: [SAVED_SSN, SAVED_DOB] },
+        ),
+        saved: [],
+      };
+    case 'slow':
+      return { step: 'interview', ...base, caseId: SLOW_CASE_ID, interview: startSlow(), saved: [] };
     case 'finished':
       return {
         step: 'interview',
@@ -117,8 +156,62 @@ export function demoMessageReply(text: string): InterviewState {
     ],
     [DOB],
     8,
+    { collected: RECORDED, savedDetails: [SAVED_SSN] },
   );
 }
+
+// ---- A slow interview: facts are recorded at once, and the reply comes much later ----
+
+export const SLOW_CASE_ID = '00000000-0000-4000-8000-000000000003';
+const RECORD_AFTER_MS = 1_200;
+const REPLY_AFTER_MS = 24_000;
+
+const NAME_ASK = "Hi Dana. I'll ask about your 2025 tax year so your CPA can prepare your return. To start: what is your full name, and what is your occupation?";
+/** Each answer, whatever it says, records these and gets this reply. */
+const SLOW_TURNS: Array<{ collected: Collected; actions?: SecureAction[]; reply: string }> = [
+  {
+    collected: [RECORDED[1]!, RECORDED[2]!, { key: 'taxpayer.occupation', group: 'About you', label: 'Occupation', value: 'Store manager' }],
+    reply: 'Thank you. How many W-2 forms did you receive, and from which employer?',
+  },
+  { collected: [RECORDED[3]!, RECORDED[4]!], reply: 'Got it. Would you like any refund paid straight into your bank account?' },
+  { collected: DEPOSIT, actions: BANK, reply: BANK_REPLY },
+];
+
+type Slow = { messages: ChatMessage[]; collected: Collected; actions: SecureAction[]; saved: NonNullable<InterviewState['savedDetails']>; turn: number; replying: boolean };
+/** Kept on globalThis, because the page and the API routes load this module separately. */
+const shared = globalThis as { cpagentDemoSlow?: Slow };
+
+/** Random ids: the page and the routes each count from the start, so counted ids would clash. */
+const say = (role: ChatMessage['role'], text: string): ChatMessage => ({ ...msg(role, text, 2), id: crypto.randomUUID() });
+
+function slowState(s: Slow): InterviewState {
+  return { ...state([...s.messages], [...s.actions], Math.max(1, 12 - s.collected.length), { collected: [...s.collected], savedDetails: [...s.saved] }), caseId: SLOW_CASE_ID, replying: s.replying };
+}
+
+function startSlow(): InterviewState {
+  shared.cpagentDemoSlow = { messages: [say('agent', NAME_ASK)], collected: [], actions: [], saved: [], turn: 0, replying: false };
+  return slowState(shared.cpagentDemoSlow);
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function demoSlowReply(text: string): Promise<InterviewState> {
+  if (!shared.cpagentDemoSlow) startSlow();
+  const s = shared.cpagentDemoSlow!;
+  const next = SLOW_TURNS[s.turn++];
+  s.replying = true;
+  s.messages.push(say('client', text));
+  await pause(RECORD_AFTER_MS);
+  s.collected.push(...(next?.collected ?? []));
+  s.actions.push(...(next?.actions ?? []));
+  await pause(REPLY_AFTER_MS - RECORD_AFTER_MS);
+  s.messages.push(say('agent', next?.reply ?? 'Thank you, noted. (Demo mode: this reply is always the same.)'));
+  s.replying = false;
+  return slowState(s);
+}
+
+/** What the page reads while it waits for a slow reply. */
+export const demoRead = (caseId: string): InterviewState | null => (caseId === SLOW_CASE_ID && shared.cpagentDemoSlow ? slowState(shared.cpagentDemoSlow) : null);
 
 /** Looks like an SSN, a long account number or a full date: the demo stand-in for the server rule. */
 export function demoLooksLikeIdentifier(text: string): boolean {
@@ -127,21 +220,42 @@ export function demoLooksLikeIdentifier(text: string): boolean {
 
 /** A rough mask for demo mode. The real masking is done by the vault service. */
 export function demoMask(kind: IdentifierKind, value: string): string | null {
-  const d = value.replace(/[\s-]/g, '');
+  const d = value.replace(/[\s\p{Pd}\p{Cf}\u2212]/gu, '');
   switch (kind) {
     case 'ssn':
     case 'itin':
       return /^\d{9}$/.test(d) ? `***-**-${d.slice(5)}` : null;
     case 'bank_routing':
-      return /^\d{9}$/.test(d) ? `*****${d.slice(5)}` : null;
+      return isRoutingNumber(d) ? `*****${d.slice(5)}` : null;
     case 'bank_account':
       return /^\d{4,17}$/.test(d) ? `****${d.slice(-4)}` : null;
+    case 'bank_account_type':
+      return value === 'checking' ? 'Checking' : value === 'savings' ? 'Savings' : null;
     case 'date_of_birth':
       return /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? '****-**-**' : null;
   }
 }
 
-export function demoStateAfterSave(kind: IdentifierKind, subject: string): InterviewState {
-  const pending = [SSN, DOB].filter((a) => !(a.subject === subject && (a.kind === kind || (kind === 'itin' && a.kind === 'ssn'))));
-  return state(CONVERSATION, pending, 9);
+/** The check digit every real U.S. routing number has. The vault service makes the same check. */
+export function isRoutingNumber(digits: string): boolean {
+  if (!/^\d{9}$/.test(digits)) return false;
+  const sum = [...digits].reduce((total, d, i) => total + Number(d) * [3, 7, 1][i % 3]!, 0);
+  return sum % 10 === 0;
+}
+
+export function demoStateAfterSave(caseId: string, kind: IdentifierKind, subject: string, masked: string): InterviewState {
+  const isIt = (a: { kind: string; subject: string }) => a.subject === subject && (a.kind === kind || (kind === 'itin' && a.kind === 'ssn'));
+  const slow = caseId === SLOW_CASE_ID ? shared.cpagentDemoSlow : undefined;
+  if (slow) {
+    const label = slow.actions.find(isIt)?.label ?? kind;
+    slow.actions = slow.actions.filter((a) => !isIt(a));
+    slow.saved.push({ kind, subject, label, masked });
+    return slowState(slow);
+  }
+  if (subject === 'refund') {
+    const bank = demoView('bank');
+    const actions = BANK.filter((a) => !isIt(a));
+    if (bank.step === 'interview') return { ...bank.interview, actions, progress: { ...bank.interview.progress, identifiersRemaining: actions.length } };
+  }
+  return state(CONVERSATION, [SSN, DOB].filter((a) => !isIt(a)), 9);
 }

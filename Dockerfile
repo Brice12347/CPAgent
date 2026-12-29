@@ -10,6 +10,9 @@ COPY services/audit/package.json services/audit/
 COPY services/case/package.json services/case/
 COPY services/vault/package.json services/vault/
 COPY services/consent/package.json services/consent/
+COPY services/llm-gateway/package.json services/llm-gateway/
+COPY services/interview/package.json services/interview/
+COPY services/documents/package.json services/documents/
 RUN npm ci --omit=dev --ignore-scripts
 
 FROM node:26-alpine
@@ -26,9 +29,8 @@ COPY packages/contracts/package.json packages/contracts/
 COPY packages/contracts/src packages/contracts/src
 COPY packages/service-kit/package.json packages/service-kit/
 COPY packages/service-kit/src packages/service-kit/src
-COPY services/${SERVICE}/package.json services/${SERVICE}/
-COPY services/${SERVICE}/src services/${SERVICE}/src
-COPY services/${SERVICE}/migrations services/${SERVICE}/migrations
+# The whole service folder: llm-gateway has no migrations, and tests are left out by .dockerignore.
+COPY services/${SERVICE} services/${SERVICE}
 USER node
 EXPOSE 8080
 CMD ["sh", "-c", "exec node services/$SERVICE/src/main.ts"]

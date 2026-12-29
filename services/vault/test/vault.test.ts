@@ -93,6 +93,18 @@ describe('vault service', () => {
     expect(old.statusCode).toBe(404);
   });
 
+  it('stores the refund account in three parts, and says why a routing number is refused', async () => {
+    for (const value of ['999999999', '123456789']) {
+      const refused = await put('client', { kind: 'bank_routing', subject: 'refund', value });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json().error).toBe('routing_checksum_failed');
+    }
+    expect((await put('client', { kind: 'bank_routing', subject: 'refund', value: '021000021' })).json()).toMatchObject({ masked: '*****0021' });
+    expect((await put('client', { kind: 'bank_account_type', subject: 'refund', value: 'savings' })).json()).toMatchObject({ placeholder: '[BANK_ACCOUNT_TYPE:refund]', masked: 'Savings' });
+    expect((await put('client', { kind: 'bank_account_type', subject: 'refund', value: 'brokerage' })).statusCode).toBe(400);
+    await db.pool.query(`UPDATE identifiers SET status = 'replaced' WHERE kind IN ('bank_routing', 'bank_account_type')`);
+  });
+
   it('fails to decrypt a ciphertext moved to another row', async () => {
     await put('client', { kind: 'bank_account', subject: 'refund', value: '000123456789' });
     const rows = (await db.pool.query(`SELECT id, kind FROM identifiers WHERE status = 'active' ORDER BY kind`)).rows;

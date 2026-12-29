@@ -15,6 +15,8 @@ import {
   type UserPrincipal,
 } from '@cpagent/service-kit';
 import { runAgent, type AuditedWrite } from './agent.ts';
+import { asksForPrivateDetails, loadChecklist } from './checklist.ts';
+import { collectedItems, savedDetails } from './collected.ts';
 import type { InterviewPorts } from './ports.ts';
 import type { Store } from './store.ts';
 
@@ -54,18 +56,28 @@ export function buildApp(deps: InterviewDeps): FastifyInstance {
   }
 
   async function state(c: cases.CaseAccess): Promise<interview.InterviewState> {
-    const facts = Object.fromEntries((await ports.listFacts(c.id)).map((f) => [f.key, f.value]));
-    const identifiers = await ports.listIdentifiers(c.id);
-    const remaining = interview.remainingItems(facts, identifiers);
-    // A secure field for every identifier still needed, decided by the checklist, not the model.
-    const actions: interview.UiAction[] = remaining.missingIdentifiers.map((r) => ({ type: 'secure_identifier', kind: r.kind, subject: r.subject, label: r.label }));
-    if (c.status === 'submitted' || c.status === 'in_review' || c.status === 'closed') actions.push({ type: 'finished' });
+    const { facts, deferred, identifiers, remaining } = await loadChecklist(ports, store, c.id);
+    // A submitted interview asks for nothing more, even if the checklist has grown since.
+    const finished = c.status === 'submitted' || c.status === 'in_review' || c.status === 'closed';
+    // A private detail to fill in for every identifier still needed, decided by the checklist, not the model.
+    const actions: interview.UiAction[] = finished
+      ? [{ type: 'finished' }]
+      : remaining.missingIdentifiers.map((r) => ({ type: 'secure_identifier', kind: r.kind, subject: r.subject, label: r.label }));
     return interview.InterviewState.parse({
       caseId: c.id,
       messages: await store.visibleMessages(c.id),
       actions,
-      progress: { remaining: remaining.missingFacts.length, identifiersRemaining: remaining.missingIdentifiers.length },
+      progress: finished ? { remaining: 0, identifiersRemaining: 0 } : { remaining: remaining.missingFacts.length, identifiersRemaining: remaining.missingIdentifiers.length },
+      collected: collectedItems(facts, deferred),
+      savedDetails: savedDetails(facts, identifiers),
     });
+  }
+
+  /** True if the agent's last message asks for a fact the client has not answered yet. */
+  async function questionWaiting(caseId: string): Promise<boolean> {
+    const last = (await store.visibleMessages(caseId)).at(-1);
+    if (last?.role !== 'agent' || asksForPrivateDetails(last.text)) return false;
+    return (await loadChecklist(ports, store, caseId)).remaining.missingFacts.length > 0;
   }
 
   /**
@@ -86,6 +98,13 @@ export function buildApp(deps: InterviewDeps): FastifyInstance {
         current = { ...current, status: 'interviewing' };
       }
       if (current.status !== 'interviewing') throw new HttpError(409, 'interview_closed');
+
+      // Saving a private detail does not answer the question on screen, so leave that question
+      // standing: a new agent turn would only ask it again.
+      if (eventText !== null && (await questionWaiting(caseId))) {
+        await auditRead(p, current, 'interview.viewed');
+        return state(current);
+      }
 
       const write = writeFor(current);
       const text = clientText ?? eventText;
@@ -112,30 +131,33 @@ export function buildApp(deps: InterviewDeps): FastifyInstance {
 
   app.post('/cases/:caseId/interview/messages', { preHandler: guard.user(['client']) }, async (req) => {
     const { text } = interview.SendMessageRequest.parse(req.body);
-    // Identifiers and dates of birth belong in the secure field, never in the chat.
+    // Identifiers and dates of birth belong in the private details, never in the chat.
     if (containsIdentifier(text, { freeText: true })) {
       throw new HttpError(
         400,
         'identifier_in_message',
-        'Please do not type SSNs, account numbers or full dates in the chat. Use the secure field for those, and write other dates like "April 15".',
+        'Please do not type SSNs, account numbers or full dates in the chat. Use the private details at the top of the page for those, and write other dates like "April 15".',
       );
     }
     return turn(userPrincipal(req), CaseParams.parse(req.params).caseId, text, null);
   });
 
-  /** The client's screen calls this after saving an identifier in the vault's secure field. */
+  /** The client's screen calls this after saving an identifier as a private detail. */
   app.post('/cases/:caseId/interview/identifier-saved', { preHandler: guard.user(['client']) }, async (req) => {
     const { kind, subject } = IdentifierSaved.parse(req.body);
     const label = interview.IDENTIFIER_REQUIREMENTS.find((r) => r.subject === subject && (r.kind === kind || (kind === 'itin' && r.kind === 'ssn')))?.label ?? `${kind} for ${subject}`;
-    const note = `(Secure field: the client has saved the ${label}. You never see the value. Do not ask for it again; continue with the next item.)`;
+    const note = `(Private details: the client has saved the ${label}. You never see the value. Do not ask for it again; continue with the next item.)`;
     return turn(userPrincipal(req), CaseParams.parse(req.params).caseId, null, note);
   });
 
   app.get('/cases/:caseId/interview', { preHandler: guard.user(['client', 'cpa']) }, async (req) => {
     const p = userPrincipal(req);
-    const c = await loadCase(p, CaseParams.parse(req.params).caseId);
+    const { caseId } = CaseParams.parse(req.params);
+    // Read first: once it is false, the case and messages read next include all of the last turn.
+    const replying = await store.turnRunning(caseId);
+    const c = await loadCase(p, caseId);
     await auditRead(p, c, 'interview.viewed');
-    return state(c);
+    return { ...(await state(c)), replying };
   });
 
   /** Open questions, flags and missing documents: for the CPA only. */
@@ -143,7 +165,7 @@ export function buildApp(deps: InterviewDeps): FastifyInstance {
     const p = userPrincipal(req);
     const c = await loadCase(p, CaseParams.parse(req.params).caseId);
     await auditRead(p, c, 'interview.notes_viewed');
-    return store.notes(c.id);
+    return (await loadChecklist(ports, store, c.id)).notes;
   });
 
   return app;

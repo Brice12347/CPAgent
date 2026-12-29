@@ -56,6 +56,11 @@ describe('llm gateway', () => {
     expect(sent).toContain('[REDACTED_IDENTIFIER]');
   });
 
+  it('redacts identifiers typed with look-alike characters', async () => {
+    await chat([{ role: 'user', content: 'ssn 123\u201145\u20116789, account 1234\u00a05678\u00a09012' }]);
+    expect(JSON.stringify(seen)).not.toMatch(/6789|9012/);
+  });
+
   it('redacts dates of birth', async () => {
     await chat([{ role: 'user', content: 'I was born on 03/14/1985' }]);
     expect(JSON.stringify(seen)).not.toContain('1985');

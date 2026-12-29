@@ -5,7 +5,7 @@ import type { FormEvent } from 'react';
 import { post } from '../lib/client.ts';
 import type { ShellProps } from './Portal.tsx';
 import { Shell } from './Shell.tsx';
-import { ArrowRight, Headline, Stage, ui } from './ui.tsx';
+import { Headline, ui } from './ui.tsx';
 import styles from './views.module.css';
 
 const ERRORS: Record<string, string> = {
@@ -32,43 +32,42 @@ export function JoinStep({ shell, onDone }: { shell: ShellProps; onDone: () => v
   }
 
   return (
-    <Shell {...shell}>
-      <div className={styles.center}>
-        <Stage labelledBy="join-title">
-          <Headline lead="Enter" rest="your invitation code" id="join-title" />
+    <Shell {...shell} sky="still">
+      <section className={styles.split} aria-labelledby="join-title">
+        <div className={styles.words} data-sky-clear>
+          <Headline id="join-title">Enter your invitation code</Headline>
           <p className={ui.lede}>Your CPA sent it to you by email. It links your account to your tax return.</p>
-          <form className={`${ui.card} ${styles.joinCard}`} onSubmit={submit} noValidate>
-            <div className={ui.field}>
-              <label htmlFor="invitation-code" className={ui.label}>
-                Invitation code
-              </label>
-              <input
-                id="invitation-code"
-                className={ui.input}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                autoComplete="off"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                required
-                maxLength={200}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? 'invitation-error' : undefined}
-              />
-            </div>
-            {error ? (
-              <p id="invitation-error" className={ui.error} role="alert">
-                {error}
-              </p>
-            ) : null}
-            <button type="submit" className={`${ui.primary} ${styles.wide}`} disabled={busy || !code.trim()}>
-              {busy ? 'Checking' : 'Join'}
-              <ArrowRight />
-            </button>
-          </form>
-        </Stage>
-      </div>
+        </div>
+        <form className={`${ui.sheet} ${styles.panel}`} onSubmit={submit} noValidate>
+          <div className={ui.field}>
+            <label htmlFor="invitation-code" className={ui.label}>
+              Invitation code
+            </label>
+            <input
+              id="invitation-code"
+              className={ui.input}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              maxLength={200}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'invitation-error' : undefined}
+            />
+          </div>
+          {error ? (
+            <p id="invitation-error" className={ui.error} role="alert">
+              {error}
+            </p>
+          ) : null}
+          <button type="submit" className={`${ui.primary} ${styles.wide}`} disabled={busy || !code.trim()}>
+            {busy ? 'Checking' : 'Join'}
+          </button>
+        </form>
+      </section>
     </Shell>
   );
 }

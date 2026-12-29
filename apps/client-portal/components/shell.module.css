@@ -1,79 +1,68 @@
 .frame {
   position: relative;
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-height: 100dvh;
 }
 
-/*
- * A faint cool light from above gives the page depth. It lies over the sticky bar rather than under
- * it, so the bar's solid background never cuts the light into a band, and it scrolls away with the
- * top of the page.
- */
-.frame::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 20;
-  height: min(70vh, 640px);
-  background: radial-gradient(ellipse 70% 60% at 50% -12%, rgba(139, 140, 248, 0.07), transparent 70%);
-  pointer-events: none;
-}
-
-/* Demo mode is marked plainly, so synthetic data is never mistaken for a real return. */
 .demo {
-  padding: 6px var(--gutter);
-  border-bottom: 1px dashed var(--line-strong);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
+  padding: 5px var(--gutter);
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
   text-align: center;
-  text-transform: uppercase;
 }
 
 .bar {
   position: sticky;
   top: 0;
   z-index: 10;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 60px;
-  padding: 0 var(--gutter);
-  background: var(--bg);
+  justify-content: space-between;
+  gap: 16px;
+  min-height: var(--bar);
+  padding: 0 var(--inset);
+  background: var(--sky-deep);
+  color: #fff;
 }
 
-/* Content scrolling up fades out below the bar instead of sliding under the status chip. */
-.bar::after {
-  content: '';
-  position: absolute;
-  inset: 100% 0 auto;
-  height: 28px;
-  background: linear-gradient(180deg, var(--bg), rgba(14, 15, 17, 0));
-  pointer-events: none;
+/* In front of the sky the bar has no ground of its own. */
+.frame[data-sky] > .bar {
+  position: relative;
+  background: none;
+}
+
+.bar :focus-visible {
+  outline-color: #fff;
 }
 
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-family: var(--serif);
-  font-size: 22px;
+  font-size: 25px;
   line-height: 1;
-  letter-spacing: -0.01em;
+  text-decoration: none;
 }
 
-.status {
-  display: flex;
-  justify-content: center;
+.wordmark:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
 }
 
 .end {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 24px;
 }
 
 .main {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: 1;
   flex-direction: column;

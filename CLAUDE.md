@@ -30,10 +30,10 @@ npm test                       # every package
 cd services/case && npx vitest run test/case.test.ts -t "facts"   # one file or test
 npm run eval -- --profile single-w2        # interview evaluation on Cerebras (synthetic profiles; slow on the free tier)
 npm run replay -- --report <file> --failure 0 --times 5   # replay a saved failed model request
-PORTAL_DEMO=1 npm run dev -w @cpagent/client-portal       # client portal on :3000 with demo data; ?step=join|consent|interview|secure|finished
+PORTAL_DEMO=1 npm run dev -w @cpagent/client-portal       # client portal on :3000 with demo data; ?step=landing|join|consent|interview|secure|bank|slow|finished
 ```
 
-The client portal (`apps/client-portal`) follows `docs/DESIGN.md`. It has two pages only: `/sign-in` and `/`, which steps through join, consent and the interview. Its `app/api` routes are a server-side proxy to the services.
+The client portal (`apps/client-portal`) follows `docs/DESIGN.md`. It has three routes only. `/` shows signed-out visitors the landing page, and steps signed-in clients through join, consent and the interview. `/welcome` always shows the landing page, and the CPAgent name in the top bar leads there. `/sign-in` is where "Get started" leads. In the interview, SSNs, dates of birth and bank numbers are entered under "Private details" at the top of the page, never in the chat; use that name in all client-facing text and in the agent's prompt. Its `app/api` routes are a server-side proxy to the services.
 
 Terraform has no local install here. Run it through Docker:
 

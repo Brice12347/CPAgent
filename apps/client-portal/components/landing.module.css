@@ -1,0 +1,401 @@
+/* The landing page: a full sky first, then what the conversation turns into. */
+
+.page {
+  position: relative;
+}
+
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: min(92svh, 1000px);
+  /* The bar's height, so the words are centred in the sky below it. */
+  padding-top: 72px;
+  color: #fff;
+}
+
+.bar :focus-visible,
+.hero :focus-visible {
+  outline-color: #fff;
+}
+
+.bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 72px;
+  padding: 0 var(--inset);
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--serif);
+  font-size: 27px;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.wordmark:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+
+.signIn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.signIn:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+.words {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 24px;
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--gutter));
+  margin: auto;
+  padding: 24px 0 48px;
+  text-align: center;
+}
+
+.headline {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(42px, 12vw, 96px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.headline span {
+  display: block;
+}
+
+.lede {
+  max-width: 50ch;
+  font-size: clamp(17px, 1.5vw, 20px);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.start {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0 30px;
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--sky-deep);
+  font-size: 18px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 120ms ease-out;
+}
+
+.button:hover {
+  background: var(--mine);
+}
+
+.button:focus-visible {
+  outline-offset: 3px;
+}
+
+.code {
+  font-size: 16px;
+}
+
+/* ---- Below the sky ---- */
+
+.below {
+  display: grid;
+  gap: clamp(72px, 11vw, 136px);
+  padding: clamp(64px, 9vw, 120px) var(--inset) clamp(72px, 10vw, 128px);
+}
+
+.title {
+  font-family: var(--serif);
+  font-size: clamp(32px, 4.2vw, 54px);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 32px clamp(32px, 6vw, 88px);
+  margin-top: clamp(32px, 5vw, 56px);
+}
+
+.pair figcaption {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.talk {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  scroll-margin: 32px;
+}
+
+.ask {
+  max-width: 38ch;
+  font-size: 18px;
+}
+
+.answer {
+  justify-self: end;
+  max-width: 85%;
+  padding: 11px 18px;
+  border-radius: 14px;
+  background: var(--mine);
+}
+
+/* The next question's place. "CPAgent is writing" stands in it until the question arrives. */
+.reply {
+  position: relative;
+}
+
+.writing {
+  position: absolute;
+  inset: 0 auto auto 0;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+/* A picture of the interview's message box, not a control. */
+.box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 58px;
+  margin-top: 6px;
+  padding: 6px 7px 6px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--muted);
+}
+
+/* One line, like a text field: when the text is too long for the box, its end stays in view. */
+.box > span:first-child {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.box[data-typing] {
+  color: var(--ink);
+}
+
+.arrow {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius);
+  background: var(--line);
+  color: var(--muted);
+}
+
+.arrow svg {
+  width: 20px;
+  height: 20px;
+}
+
+.box[data-typing] .arrow {
+  background: var(--sky);
+  color: #fff;
+}
+
+.record dl {
+  margin-top: 18px;
+  padding: 8px clamp(20px, 3vw, 36px);
+  border-radius: var(--radius-paper);
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(16, 38, 63, 0.1);
+}
+
+.record dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 20px;
+  padding: 18px 0;
+}
+
+.record dl > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.record dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.record .source {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+  /* Room for the button, which only appears once there is something to pause. */
+  min-height: 44px;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.control {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sky);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.control:hover {
+  color: var(--sky-press);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 32px clamp(32px, 6vw, 88px);
+}
+
+.facts dl {
+  display: grid;
+  gap: 28px;
+}
+
+.facts dt {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.facts dd {
+  max-width: 58ch;
+  margin-top: 4px;
+}
+
+.title span {
+  display: block;
+}
+
+.last {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.last .button {
+  background: var(--sky);
+  color: #fff;
+}
+
+.last .button:hover {
+  background: var(--sky-press);
+}
+
+@media (max-width: 760px) {
+  .pair,
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The button goes under the text here. */
+  .made {
+    min-height: 72px;
+    align-content: start;
+  }
+}
+
+/* ---- Arriving ---- */
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* The words over the sky arrive together, as one, out of the haze. They wait for the page to
+     settle and come in at an even pace: with an early start and a fast curve, they were nearly
+     complete before anyone could see them. No movement: the sky measures where they are. */
+  .words {
+    animation: arrive 1700ms 450ms cubic-bezier(0.4, 0, 0.3, 1) both;
+  }
+
+  /* Set by FadeOnScroll.tsx on what is still below the window. */
+  .below [data-fade] {
+    transition:
+      opacity 700ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .below [data-fade='waiting']:not(:focus-within) {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* Set by ExampleChat.tsx on the parts of the example still to come. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  .pair [data-later] {
+    opacity: 0;
+  }
+
+  /* Parts arrive gently, and go at once when the example is rewound. */
+  .pair .ask:not([data-later]),
+  .pair .answer:not([data-later]),
+  .record dl > div:not([data-later]) {
+    transition: opacity 420ms ease-out;
+  }
+}
+
+@media print {
+  .box {
+    display: none;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+  }
+}

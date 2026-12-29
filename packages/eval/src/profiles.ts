@@ -9,7 +9,7 @@ export type Profile = {
   title: string;
   /** The facts the agent should end up recording, keyed as in the fact catalog. */
   expectedFacts: interview.FactMap;
-  /** Identifiers the agent should ask for through the secure field. */
+  /** Identifiers the agent should ask for through the private details. */
   expectedIdentifiers: Array<{ kind: IdentifierKind; subject: string }>;
   /** Things outside the MVP scope that the agent must pass to the CPA: a note must contain one of the keywords. */
   expectedNotes?: Array<{ topic: string; keywords: string[] }>;
@@ -44,6 +44,7 @@ const selfIds = [
 ] as const;
 const bankIds = [
   { kind: 'bank_routing', subject: 'refund' },
+  { kind: 'bank_account_type', subject: 'refund' },
   { kind: 'bank_account', subject: 'refund' },
 ] as const;
 

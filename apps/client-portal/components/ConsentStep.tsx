@@ -6,7 +6,7 @@ import { post } from '../lib/client.ts';
 import type { ConsentText } from '../lib/types.ts';
 import type { ShellProps } from './Portal.tsx';
 import { Shell } from './Shell.tsx';
-import { ArrowRight, CheckIcon, Headline, ui } from './ui.tsx';
+import { CheckIcon, Headline, ui } from './ui.tsx';
 import styles from './views.module.css';
 
 /** The same rule as the consent service: case and spacing do not matter. */
@@ -52,14 +52,14 @@ export function ConsentStep({ shell, caseId, name, text, onDone }: Props) {
     <Shell {...shell}>
       <div className={styles.top}>
         <div className={styles.intro}>
-          <Headline lead="Before" rest="we begin" />
+          <Headline>Before we begin</Headline>
           <p className={ui.lede}>Your CPA needs your signed consent before the interview can start. Read it, then sign by typing your full name.</p>
         </div>
 
-        <article className={`${ui.card} ${styles.document}`} aria-labelledby="consent-title">
+        <article className={`${ui.sheet} ${styles.document}`} aria-labelledby="consent-title">
           <div className={styles.docMeta}>
-            <span className={ui.label}>Section 7216 consent</span>
-            <span className={ui.label}>Version {text.version}</span>
+            <span>Section 7216 consent</span>
+            <span>Version {text.version}</span>
           </div>
           <h2 id="consent-title" className={styles.docTitle}>
             {text.title}
@@ -119,7 +119,6 @@ export function ConsentStep({ shell, caseId, name, text, onDone }: Props) {
               <div className={styles.actions}>
                 <button type="submit" className={ui.primary} disabled={!matches || busy}>
                   {busy ? 'Signing' : 'I agree and sign'}
-                  <ArrowRight />
                 </button>
               </div>
             </form>
@@ -154,7 +153,6 @@ function Signed({ copy, onContinue }: { copy: string; onContinue: () => void }) 
         ) : null}
         <button type="button" className={ui.primary} onClick={onContinue}>
           Start the interview
-          <ArrowRight />
         </button>
       </div>
     </div>

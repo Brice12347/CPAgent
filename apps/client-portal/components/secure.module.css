@@ -1,58 +1,83 @@
-/* Secure fields: set apart from the chat by a cool edge and a monospace badge. */
+/*
+ * The private details: a sand-coloured tray under the bar. It stays in view while the conversation
+ * scrolls, takes its own space at the top, and folds to one line.
+ */
 
-.card {
+.tray {
   display: grid;
   gap: 12px;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: linear-gradient(180deg, #1b1c1f 0%, var(--surface) 100%);
+  padding: 10px max(var(--gutter), calc((100% - var(--column)) / 2)) 14px;
+  background: var(--paper);
 }
 
-.open {
-  border-color: var(--accent-soft);
-  background:
-    radial-gradient(120% 80% at 0% 0%, rgba(139, 140, 248, 0.08), transparent 60%),
-    linear-gradient(180deg, #1b1c1f 0%, var(--surface) 100%);
+.tray[data-waiting] {
+  position: sticky;
+  top: var(--bar);
+  z-index: 8;
+  border-bottom: 1px solid var(--sand-line);
+  background: var(--sand);
+  color: var(--sand-ink);
+}
+
+/* A field that was not needed before: the tray darkens once and settles. */
+.tray[data-fresh] {
+  animation: arrive 1500ms ease-out;
+}
+
+@keyframes arrive {
+  0%,
+  35% {
+    background: #efc779;
+  }
 }
 
 .head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
-.badge,
-.saved {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+.head svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 
-.badge {
-  color: var(--accent);
+.count {
+  flex: 1;
+  font-weight: 600;
 }
 
-.saved {
-  color: var(--positive);
+.toggle,
+.others button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
-.badge svg,
-.saved svg {
-  width: 13px;
-  height: 13px;
+.toggle:hover,
+.others button:hover {
+  text-decoration-thickness: 2px;
+}
+
+.toggle {
+  padding-inline: 8px;
+  margin-right: -8px;
+  font-weight: 600;
+}
+
+.field {
+  display: grid;
+  gap: 8px;
 }
 
 .label {
+  color: var(--ink);
   font-size: 16px;
-  line-height: 1.4;
-  color: var(--text);
 }
 
 .row {
@@ -63,24 +88,133 @@
 .input {
   flex: 1;
   min-width: 0;
-  font-family: var(--mono);
-  letter-spacing: 0.04em;
 }
 
-.row button {
+/* Two answers, both in sight. */
+.choice {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.choice > label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
   min-height: 48px;
-  padding-inline: 20px;
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
 }
 
-.masked {
-  font-family: var(--mono);
-  font-size: 18px;
-  letter-spacing: 0.08em;
-  color: var(--text);
+.choice > label:hover {
+  border-color: var(--ink);
+}
+
+.choice > label:has(:checked) {
+  border-color: var(--sky);
+  background: var(--mine);
+  font-weight: 600;
+}
+
+.choice > label:focus-within:has(:focus-visible) {
+  outline: 3px solid var(--sky);
+  outline-offset: 0;
+}
+
+.choice input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--sky);
+}
+
+.choice input:focus-visible {
+  outline: none;
+}
+
+.row:has(.choice) {
+  align-items: flex-end;
+}
+
+/* On a phone the two choices need the whole line, and Save goes under them. */
+@media (max-width: 640px) {
+  .row:has(.choice) {
+    flex-wrap: wrap;
+  }
+
+  .choice {
+    flex-basis: 100%;
+  }
+
+  .choice ~ button {
+    flex: 1;
+  }
 }
 
 .note {
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.5;
+  max-width: 68ch;
+  font-size: 15px;
+}
+
+/* Beside the sheet, the tray is as wide as the conversation. */
+@media (min-width: 1000px) {
+  .tray {
+    padding-inline: 20px;
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+
+  .tray[data-waiting] {
+    border: 1px solid var(--sand-line);
+    border-top: 0;
+  }
+}
+
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  font-size: 15px;
+}
+
+.saved {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  color: var(--positive);
+  font-size: 15px;
+  list-style: none;
+}
+
+.saved li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.saved svg {
+  width: 16px;
+  height: 16px;
+}
+
+.masked {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }

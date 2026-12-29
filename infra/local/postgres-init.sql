@@ -5,3 +5,4 @@ CREATE DATABASE cpagent_case;
 CREATE DATABASE cpagent_vault;
 CREATE DATABASE cpagent_consent;
 CREATE DATABASE cpagent_interview;
+CREATE DATABASE cpagent_documents;

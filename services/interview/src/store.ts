@@ -12,13 +12,14 @@ type MessageRow = {
   created_at: Date;
 };
 
-type NoteRow = { id: string; kind: interview.NoteKind; text: string; fact_key: string | null; created_at: Date };
+type NoteRow = { id: string; kind: interview.NoteKind; text: string; fact_key: string | null; deferred: boolean; created_at: Date };
 
 export const toNote = (r: NoteRow): interview.InterviewNote => ({
   id: r.id,
   kind: r.kind,
   text: r.text,
   factKey: r.fact_key,
+  deferred: r.deferred,
   createdAt: iso(r.created_at),
 });
 
@@ -75,19 +76,26 @@ export function createStore(pool: Pool) {
       return rows;
     },
 
-    async addNote(db: Queryable, n: { caseId: string; tenantId: string; kind: interview.NoteKind; text: string; factKey: string | null }) {
-      await db.query(`INSERT INTO interview_notes (case_id, tenant_id, kind, text, fact_key) VALUES ($1, $2, $3, $4, $5)`, [
+    async addNote(db: Queryable, n: { caseId: string; tenantId: string; kind: interview.NoteKind; text: string; factKey: string | null; deferred: boolean }) {
+      await db.query(`INSERT INTO interview_notes (case_id, tenant_id, kind, text, fact_key, deferred) VALUES ($1, $2, $3, $4, $5, $6)`, [
         n.caseId,
         n.tenantId,
         n.kind,
         n.text,
         n.factKey,
+        n.deferred,
       ]);
     },
 
     async notes(caseId: string) {
       const { rows } = await pool.query<NoteRow>(`SELECT * FROM interview_notes WHERE case_id = $1 ORDER BY created_at`, [caseId]);
       return rows.map(toNote);
+    },
+
+    /** True while a turn is running for the case. */
+    async turnRunning(caseId: string): Promise<boolean> {
+      const { rows } = await pool.query(`SELECT 1 FROM interview_turn_leases WHERE case_id = $1 AND expires_at > now()`, [caseId]);
+      return rows.length > 0;
     },
 
     /** Takes the case's turn lease. Returns a release function, or null if a turn is running. */

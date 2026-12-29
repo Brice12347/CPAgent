@@ -8,7 +8,7 @@ import { createStore } from '@cpagent/interview/store';
 import { buildApp as buildGateway } from '@cpagent/llm-gateway/app';
 import type { LlmProvider } from '@cpagent/llm-gateway/provider';
 import { createTestAuth, createTestDatabase, memoryAudit } from '@cpagent/service-kit/testing';
-import { looksGarbled } from '@cpagent/interview/quality';
+import { failedResponse } from '@cpagent/interview/quality';
 import type { Profile } from './profiles.ts';
 import type { RunResult } from './score.ts';
 import type { Simulator } from './simulator.ts';
@@ -39,8 +39,7 @@ export async function runProfile(profile: Profile, opts: { provider: LlmProvider
     async complete(req) {
       const c = await track(`agent model call ${completions.length + 1}`, () => opts.provider.complete(req));
       completions.push({ content: c.content, reasoningChars: c.reasoning?.length ?? 0, toolCalls: c.toolCalls.map((t) => t.function.name), promptTokens: c.usage.promptTokens });
-      const empty = !c.content?.trim() && c.toolCalls.length === 0;
-      if (empty || (c.content && looksGarbled(c.content))) {
+      if (failedResponse(c.content, c.toolCalls.length)) {
         failedRequests.push({ completion: completions.length - 1, content: c.content, request: { messages: req.messages, tools: req.tools } });
       }
       return c;
@@ -97,14 +96,14 @@ export async function runProfile(profile: Profile, opts: { provider: LlmProvider
     while (turns < opts.maxTurns) {
       if (state.actions.some((a) => a.type === 'finished')) break;
       turns++;
-      // Like a real client, fill in a secure field only when the agent asks for it.
-      const asked = /secure field/i.test(state.messages.at(-1)?.role === 'agent' ? state.messages.at(-1)!.text : '');
+      // Like a real client, fill in a private detail only when the agent asks for it.
+      const asked = /private detail/i.test(state.messages.at(-1)?.role === 'agent' ? state.messages.at(-1)!.text : '');
       const secure = asked ? state.actions.find((a) => a.type === 'secure_identifier') : undefined;
       if (secure && secure.type === 'secure_identifier') {
-        // The client fills in the secure field. Only the kind and subject are kept.
+        // The client fills in the private detail. Only the kind and subject are kept.
         identifiers.push({ id: randomUUID(), caseId, kind: secure.kind, subject: secure.subject, placeholder: `[${secure.kind.toUpperCase()}:${secure.subject}]`, masked: '****', createdAt: new Date().toISOString() });
-        log(`  [secure field] ${secure.kind} for ${secure.subject}`);
-        res = await track('interview turn after a secure-field save', () => call('/identifier-saved', { kind: secure.kind, subject: secure.subject }));
+        log(`  [private detail] ${secure.kind} for ${secure.subject}`);
+        res = await track('interview turn after a private detail is saved', () => call('/identifier-saved', { kind: secure.kind, subject: secure.subject }));
       } else {
         const shown = state.messages;
         const text = await track('simulated client reply', () => opts.simulator.reply(shown, refused ? { refused } : undefined));

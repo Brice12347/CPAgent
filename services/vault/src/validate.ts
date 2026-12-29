@@ -2,7 +2,8 @@ import type { IdentifierKind } from '@cpagent/contracts';
 
 export type Validated = { ok: true; value: string; masked: string } | { ok: false; reason: string };
 
-const digits = (s: string) => s.replace(/[\s-]/g, '');
+/** Drops spaces, every kind of hyphen, and the hidden marks that pasted text can carry. */
+const digits = (s: string) => s.replace(/[\s\p{Pd}\p{Cf}\u2212]/gu, '');
 
 function ssn(raw: string): Validated {
   const d = digits(raw);
@@ -38,6 +39,12 @@ function account(raw: string): Validated {
   return { ok: true, value: d, masked: `****${d.slice(-4)}` };
 }
 
+function accountType(raw: string): Validated {
+  const v = raw.trim().toLowerCase();
+  if (v !== 'checking' && v !== 'savings') return { ok: false, reason: 'account_type_must_be_checking_or_savings' };
+  return { ok: true, value: v, masked: v === 'checking' ? 'Checking' : 'Savings' };
+}
+
 function dateOfBirth(raw: string, now = new Date()): Validated {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
   if (!m) return { ok: false, reason: 'date_must_be_yyyy_mm_dd' };
@@ -57,6 +64,8 @@ export function validateIdentifier(kind: IdentifierKind, raw: string): Validated
       return routing(raw);
     case 'bank_account':
       return account(raw);
+    case 'bank_account_type':
+      return accountType(raw);
     case 'date_of_birth':
       return dateOfBirth(raw);
   }

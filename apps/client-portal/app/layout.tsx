@@ -1,14 +1,13 @@
 import { ClerkProvider } from '@clerk/nextjs';
 import type { Metadata, Viewport } from 'next';
-import { Inter, Instrument_Serif, JetBrains_Mono } from 'next/font/google';
+import { Hedvig_Letters_Serif, Public_Sans } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { isDemo } from '../lib/demo.ts';
 import './globals.css';
 
 // Self-hosted at build time by next/font: the browser makes no font requests to Google.
-const serif = Instrument_Serif({ weight: '400', style: ['normal', 'italic'], subsets: ['latin'], variable: '--font-serif', display: 'swap' });
-const sans = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
-const mono = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-mono', display: 'swap' });
+const serif = Hedvig_Letters_Serif({ weight: '400', subsets: ['latin'], variable: '--font-serif', display: 'swap' });
+const sans = Public_Sans({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'CPAgent',
@@ -17,14 +16,16 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0e0f11',
-  colorScheme: 'dark',
+  themeColor: '#0e3a77',
+  colorScheme: 'light',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const body = (
-    <html lang="en" className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
-      <body>{children}</body>
+    <html lang="en" className={`${serif.variable} ${sans.variable}`}>
+      {/* Browser extensions such as Grammarly add attributes to <body> before React starts. This
+          silences that mismatch only: it covers this one element, not anything inside it. */}
+      <body suppressHydrationWarning>{children}</body>
     </html>
   );
   // In demo mode Clerk is used only to preview the sign-in form, and only when a publishable key is

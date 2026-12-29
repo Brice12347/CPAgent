@@ -71,6 +71,7 @@ for (const name of SERVICE_NAMES) {
   ];
   if (name === 'identity') lines.push(`BOOTSTRAP_CODE=${bootstrapCode}`);
   if (name === 'vault') lines.push('VAULT_KEY_PROVIDER=local', `VAULT_LOCAL_MASTER_KEY_B64=${randomBytes(32).toString('base64')}`);
+  if (name === 'documents') lines.push(`DOCUMENTS_LOCAL_KEY_B64=${randomBytes(32).toString('base64')}`);
   if (name === 'consent') lines.push('PREPARER_NAME=Dev CPA', 'CONSENT_ALLOW_UNAPPROVED_TEXT=true');
   if (name === 'llm-gateway') lines.push(...(cerebras ? ['LLM_PROVIDER=cerebras', `CEREBRAS_API_KEY=${cerebras}`] : ['LLM_PROVIDER=fake']));
   await writeFile(envPath(name), lines.join('\n') + '\n', { mode: 0o600 });

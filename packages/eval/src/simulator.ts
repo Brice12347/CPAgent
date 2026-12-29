@@ -18,7 +18,7 @@ ${profile.background ? `\n## Background\n${profile.background}\n` : ''}
 - Answer only what the assistant asks. Do not volunteer facts it has not asked about, except where your instructions below say so.
 - Give amounts, names, employers, EINs and addresses exactly as listed above, with the same spelling. Write amounts with digits, for example 41,250.17.
 - If asked about something not listed above, say you do not have anything like that, or that you are not sure.
-- Never type a Social Security number, ITIN, date of birth, bank account number or routing number in the chat. If asked for one, say you will enter it in the secure field. Do not write any other full dates either.
+- Never type a Social Security number, ITIN, date of birth, bank account number, account type or routing number in the chat. If asked for one, say you will enter it in the private details at the top of the page. Do not write any other full dates either.
 - Do not end the conversation yourself. If the assistant says the interview is finished, just say thanks.
 ${profile.behavior?.length ? `\n## Your instructions for this test\n${profile.behavior.map((b) => `- ${b}`).join('\n')}\n` : ''}`;
 }

@@ -39,6 +39,7 @@ export async function callService(
   if (body !== undefined) headers['content-type'] = 'application/json';
 
   let res: Response;
+  let text: string;
   try {
     res = await fetch(new URL(path, base), {
       method,
@@ -47,11 +48,13 @@ export async function callService(
       cache: 'no-store',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch {
+    text = await res.text();
+  } catch (err) {
+    // The service carries on after we stop waiting, so a timeout is told apart from a failure.
+    if (err instanceof Error && err.name === 'TimeoutError') return { status: 504, body: { error: 'timeout' } };
     return { status: 502, body: { error: 'service_unavailable' } };
   }
 
-  const text = await res.text();
   let parsed: unknown = null;
   if (text) {
     try {

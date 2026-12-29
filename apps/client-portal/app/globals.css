@@ -1,36 +1,44 @@
 /* Design tokens: see docs/DESIGN.md. */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  --bg: #0e0f11;
-  --surface: #17181b;
-  --raised: #1f2023;
-  --raised-hover: #26272a;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.14);
+  /* Sky: owns whole regions. */
+  --sky-deep: #0e3a77;
+  --sky: #17548f;
+  --sky-press: #0f4276;
 
-  --text: #f2f2f0;
-  /* 0.66 keeps body text above 4.5:1 on every surface. */
-  --muted: rgba(242, 242, 240, 0.66);
-  /* Decoration only, never content. */
-  --faint: rgba(242, 242, 240, 0.4);
+  /* Daylight and paper: the working screens. */
+  --ground: #eaf1f8;
+  --paper: #ffffff;
+  --mine: #cfe1f2;
+  --line: #cbd8e5;
+  --edge: #7489a0;
 
-  --accent: #8b8cf8;
-  --accent-soft: rgba(139, 140, 248, 0.28);
-  --positive: #8cc8a2;
-  --error: #ec9a95;
-  --glow: rgba(176, 198, 255, 0.55);
+  /* Ink. */
+  --ink: #10263f;
+  --muted: #4a5d73;
 
-  --radius-card: 14px;
-  --radius-input: 12px;
-  --radius-button: 6px;
+  /* The sunlit side of a cloud. It marks one thing only: something waiting for the client. */
+  --sand: #f7e6c6;
+  --sand-line: #dcbc80;
+  --sand-ink: #553b0a;
 
-  --serif: var(--font-serif), 'Times New Roman', serif;
+  --positive: #1f6b47;
+  --error: #a8322b;
+  --error-ground: #fbeae8;
+
+  --radius: 8px;
+  --radius-paper: 4px;
+
+  --serif: var(--font-serif), Georgia, serif;
   --sans: var(--font-sans), system-ui, sans-serif;
-  --mono: var(--font-mono), ui-monospace, monospace;
 
-  --column: 680px;
-  --gutter: clamp(16px, 4vw, 32px);
+  --column: 720px;
+  --page: 1200px;
+  --gutter: clamp(20px, 5vw, 64px);
+  /* The left and right edge every wide screen shares. */
+  --inset: max(var(--gutter), calc((100% - var(--page)) / 2));
+  --bar: 60px;
 }
 
 *,
@@ -47,20 +55,27 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
-  background-color: var(--bg);
-  color: var(--text);
+  background-color: var(--ground);
+  color: var(--ink);
   font-family: var(--sans);
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.55;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 h1,
 h2,
 h3,
-p {
+p,
+ul,
+dl,
+dd,
+figure {
   margin: 0;
+}
+
+p,
+dd {
+  text-wrap: pretty;
 }
 
 button,
@@ -78,12 +93,17 @@ a {
   color: inherit;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 ::selection {
-  background: rgba(139, 140, 248, 0.35);
+  background: #b9d4ee;
+  color: var(--ink);
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--sky);
   outline-offset: 2px;
 }
 
@@ -94,6 +114,5 @@ a {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }

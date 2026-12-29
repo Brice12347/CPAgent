@@ -5,7 +5,8 @@ import { isDemo } from './lib/demo.ts';
 
 /**
  * Sets up the Clerk session for every request. The checks themselves live where the data is read:
- * the page redirects to sign-in without a session, and every API route answers 401 (lib/api.ts).
+ * without a session the page shows the landing page and loads nothing, and every API route answers
+ * 401 (lib/api.ts).
  */
 const clerk = clerkMiddleware({ signInUrl: '/sign-in', signUpUrl: '/sign-in' });
 

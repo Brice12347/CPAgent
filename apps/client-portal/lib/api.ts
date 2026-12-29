@@ -15,11 +15,20 @@ export function json(status: number, body: unknown): Response {
 
 /** Passes a service answer through, hiding the details of server errors. */
 export function relay(result: ServiceResult): Response {
-  if (result.status >= 500) return json(result.status === 504 ? 504 : 502, { error: 'service_unavailable' });
+  if (result.status >= 500) return result.status === 504 ? json(504, { error: 'timeout' }) : json(502, { error: 'service_unavailable' });
   return json(result.status, result.body);
 }
 
 type Handler<T> = (input: { body: T; demo: boolean }) => Promise<Response>;
+
+/** Runs a GET handler after checking that the request comes from this site and the user is signed in. */
+export async function handleGet(req: Request, handler: (input: { demo: boolean }) => Promise<Response>): Promise<Response> {
+  if (!sameOrigin(req)) return json(403, { error: 'forbidden' });
+  if (isDemo()) return handler({ demo: true });
+  const { userId } = await auth();
+  if (!userId) return json(401, { error: 'unauthenticated' });
+  return handler({ demo: false });
+}
 
 /**
  * Runs a POST handler after checking that the request comes from this site, that the user is

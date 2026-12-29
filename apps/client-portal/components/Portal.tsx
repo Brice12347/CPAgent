@@ -21,16 +21,16 @@ export function Portal({ view, demo }: { view: PortalView; demo: boolean }) {
       return <JoinStep shell={shell} onDone={() => advance('consent')} />;
     case 'consent':
       if (!view.text) {
-        return <Notice shell={shell} lead="Almost" rest="ready" body="Your CPA is still preparing the consent form. Check back after they let you know it is ready." />;
+        return <Notice shell={shell} title="Almost ready" body="Your CPA is still preparing the consent form. Check back after they let you know it is ready." />;
       }
       return <ConsentStep shell={shell} demo={demo} caseId={view.caseId} name={view.name} text={view.text} onDone={() => advance('interview')} />;
     case 'interview':
       return <Interview key={view.caseId} shell={shell} demo={demo} view={view} />;
     case 'no_case':
-      return <Notice shell={shell} lead="Almost" rest="ready" body="Your CPA has not opened your tax return yet. Check back after they let you know." />;
+      return <Notice shell={shell} title="Almost ready" body="Your CPA has not opened your tax return yet. Check back after they let you know." />;
     case 'not_client':
-      return <Notice shell={shell} lead="Clients" rest="only" body="This portal is for your clients. You are signed in with a CPA account." />;
+      return <Notice shell={shell} title="Clients only" body="This portal is for your clients. You are signed in with a CPA account." />;
     case 'unavailable':
-      return <Notice shell={shell} lead="Unable" rest="to load your return" body="The service did not respond. Try again in a few minutes." retry={() => router.refresh()} />;
+      return <Notice shell={shell} title="Unable to load your return" body="The service did not respond. Try again in a few minutes." retry={() => router.refresh()} />;
   }
 }

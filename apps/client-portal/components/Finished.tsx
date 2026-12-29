@@ -1,19 +1,18 @@
-import styles from './finished.module.css';
 import type { ShellProps } from './Portal.tsx';
 import { Shell } from './Shell.tsx';
 import { Headline, ui } from './ui.tsx';
+import styles from './views.module.css';
 
-/** The closing view: a quiet statement over a horizon of light. */
+/** The closing view: the work is done, so the sky opens again. */
 export function Finished({ shell, name }: { shell: ShellProps; name: string }) {
   const first = name.trim().split(/\s+/)[0];
   return (
-    <Shell {...shell}>
-      <section className={styles.stage} aria-labelledby="finished-title">
-        <div className={styles.copy}>
-          <Headline lead="Thank" rest={first ? `you, ${first}` : 'you'} id="finished-title" />
-          <p className={ui.lede}>Your interview is complete. Your CPA has your answers and will review your return. If anything else is needed, they will contact you.</p>
+    <Shell {...shell} sky="moving">
+      <section className={styles.open} aria-labelledby="finished-title">
+        <div className={styles.words} data-sky-clear>
+          <Headline id="finished-title">{first ? `That is everything, ${first}.` : 'That is everything.'}</Headline>
+          <p className={ui.lede}>Your CPA has your answers and will review your return. If anything else is needed, they will contact you. You can close this page.</p>
         </div>
-        <div className={styles.horizon} aria-hidden="true" />
       </section>
     </Shell>
   );

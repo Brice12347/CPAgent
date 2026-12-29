@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { cases, consent, llm, vault } from '@cpagent/contracts';
 import { createTestAuth, createTestDatabase, memoryAudit } from '@cpagent/service-kit/testing';
 import { toLlmMessages } from '../src/agent.ts';
 import { buildApp } from '../src/app.ts';
+import { asksForPrivateDetails, saysCannotAnswer } from '../src/checklist.ts';
 import type { InterviewPorts } from '../src/ports.ts';
 import { createStore } from '../src/store.ts';
 
@@ -181,7 +182,7 @@ describe('interview', () => {
   });
 
   it('refuses identifiers and dates of birth typed into the chat', async () => {
-    for (const text of ['my ssn is 123-45-6789', 'I was born 03/14/1985', 'born March 14, 1985', 'account 1234 5678 9012', 'see [SSN:a123456789]']) {
+    for (const text of ['my ssn is 123-45-6789', '123\u201145\u20116789', '123 - 45 - 6789', 'born 03\u201314\u20131985', 'I was born 03/14/1985', 'born March 14, 1985', 'account 1234 5678 9012', 'see [SSN:a123456789]']) {
       const res = await post('/messages', { text });
       expect(res.statusCode, text).toBe(400);
       expect(res.json().error).toBe('identifier_in_message');
@@ -191,7 +192,7 @@ describe('interview', () => {
   it('traces a fact to the client message that states it, never to a hidden event', async () => {
     script = [{ content: 'And the wages in box 1?' }];
     await post('/messages', { text: 'My employer is Acme Corp' });
-    script = [{ content: 'Thanks.' }];
+    script = [{ content: 'Thanks. Please fill in your SSN under private details.' }];
     await post('/messages', { text: 'Box 1 says 52,000.00' });
     // A hidden event turn: the agent records both values now.
     script = [
@@ -216,8 +217,8 @@ describe('interview', () => {
     expect(JSON.stringify(chats.at(-1)!.messages)).toContain('the tool failed');
   });
 
-  it('shows a secure field for each identifier still needed, until it is saved', async () => {
-    script = [{ content: 'Next, please fill in the secure fields on your screen.' }];
+  it('shows a private detail for each identifier still needed, until it is saved', async () => {
+    script = [{ content: 'Next, please fill in your private details at the top of the page.' }];
     const res = await post('/messages', { text: 'ok what next' });
     expect(res.json().actions).toEqual([
       expect.objectContaining({ type: 'secure_identifier', kind: 'ssn', subject: 'taxpayer' }),
@@ -243,18 +244,123 @@ describe('interview', () => {
     const before = chats.length;
     const res = await post('/messages', { text: 'two things at once' });
     const sent = chats.slice(before);
-    expect(sent.map((c) => (c.tools?.length ?? 0) > 0)).toEqual([true, false, true, false]);
+    expect(sent.map((c) => (c.tools?.length ?? 0) > 0)).toEqual([false, false, true, false]);
     expect(res.json().messages.at(-1).text).toBe('What is your street address?');
   });
 
   it('offers no tools on the reply step after successful tool calls, and tools again after an error', async () => {
     script = [{ calls: [['flag_for_cpa', { note: 'reply-step test', fact_key: '' }]] }, { content: 'Thanks. What is your ZIP code?' }];
     await post('/messages', { text: 'something to flag' });
-    expect(chats.at(-2)!.tools?.length).toBeGreaterThan(0);
     expect(chats.at(-1)!.tools).toEqual([]);
     script = [{ calls: [['record_fact', { key: 'not.a.key', value: 'x' }]] }, { content: 'Let me ask again.' }];
     await post('/messages', { text: 'again' });
     expect(chats.at(-1)!.tools?.length).toBeGreaterThan(0);
+  });
+
+  describe('model calls per client message', () => {
+    const recorded = [['taxpayer.occupation', 'Baker'], ['address.street', '1 Main St'], ['filing.status', 'single']] as const;
+    const original = ports.chat;
+    const call = (key: string, value: string) => ({ id: randomUUID(), type: 'function' as const, function: { name: 'record_fact', arguments: JSON.stringify({ key, value }) } });
+    const message = (content: string | null, tool_calls: llm.ToolCall[] = []): llm.ChatResponse => ({ message: { content, tool_calls, reasoning: null }, model: 'test', usage: { promptTokens: 1, completionTokens: 1 }, redactions: 0 });
+    /** A model that makes one call at a time: as a tool call when tools are offered, else written into its text. */
+    const oneAtATime = (wanted: Array<[string, string]>, tail = '') => {
+      ports.chat = async (req) => {
+        chats.push(req);
+        // The calls of this turn so far. One that was only written as text and ignored is tried again.
+        const next = wanted[req.messages.flatMap((m) => (m.role === 'assistant' ? (m.tool_calls ?? []) : [])).length];
+        if (!next || JSON.stringify(req.messages[0]).includes('Write only your reply')) return message('What is your ZIP code?');
+        return req.tools?.length ? message(null, [call(...next)]) : message(`${JSON.stringify({ key: next[0], value: next[1] })}${JSON.stringify(req.messages[0]).includes('one line of JSON') ? '' : tail}`);
+      };
+    };
+
+    beforeEach(async () => {
+      facts = facts.filter((f) => !['income.w2[0].federal_withholding', ...recorded.map(([k]) => k as string)].includes(f.key));
+      for (const [key, value] of recorded) await ports.recordFact(CASE, { key, value, source: { type: 'answer', messageId: randomUUID() } });
+    });
+    afterEach(() => {
+      ports.chat = original;
+    });
+
+    it('stops when the model keeps recording facts it already has', async () => {
+      // Reproduces a slow turn: one short amount took 8 model calls, past the free tier's 5 a minute.
+      oneAtATime([['taxpayer.occupation', 'Baker'], ['income.w2[0].federal_withholding', '512.75'], ['address.street', '1 Main St'], ['filing.status', 'single'], ['taxpayer.occupation', 'Baker']]);
+      const before = chats.length;
+      const res = await post('/messages', { text: '512.75' });
+      expect(chats.length - before).toBe(4);
+      expect(facts.find((f) => f.key === 'income.w2[0].federal_withholding' && f.status === 'active')?.value).toBe(512.75);
+      expect(res.json().messages.at(-1).text).toBe('What is your ZIP code?');
+    });
+
+    it('takes the facts and the reply from one response, asking for them as lines of JSON', async () => {
+      ports.chat = original;
+      const before = chats.length;
+      script = [{ content: '{"key":"taxpayer.occupation","value":"Florist"}\n{"key":"income.w2[0].federal_withholding","value":"77.10"}\nWhat is your ZIP code?' }];
+      const res = await post('/messages', { text: 'I am a Florist now, and box 2 is 77.10' });
+      expect(chats.length - before).toBe(1);
+      expect(chats.at(-1)!.tools).toEqual([]);
+      expect(chats.at(-1)!.messages[0]!.content).toContain('one line of JSON for each new fact');
+      expect(facts.filter((f) => f.status === 'active' && ['Florist', 77.1].includes(f.value as string | number))).toHaveLength(2);
+      expect(res.json().messages.at(-1).text).toBe('What is your ZIP code?');
+    });
+
+    it('goes on with real tools when that response cannot be read or a value is refused', async () => {
+      ports.chat = original;
+      for (const content of ['record_fact taxpayer.occupation Florist', '{"key":"address.street","value":"9 Made Up Road"}\nWhat is your ZIP code?']) {
+        const before = chats.length;
+        script = [{ content }, { calls: [['record_fact', { key: 'taxpayer.occupation', value: 'Florist' }]] }, { content: 'What is your ZIP code?' }];
+        const res = await post('/messages', { text: 'I am a Florist' });
+        const sent = chats.slice(before);
+        expect(sent[1]!.tools?.length).toBeGreaterThan(0);
+        expect(sent[1]!.messages[0]!.content).not.toContain('one line of JSON');
+        expect(res.json().messages.at(-1).text).toBe('What is your ZIP code?');
+        expect(facts.some((f) => f.value === '9 Made Up Road')).toBe(false);
+      }
+    });
+
+    it('records calls written into the reply without another action step, and keeps the reply after them', async () => {
+      oneAtATime([['income.w2[0].federal_withholding', '640.10'], ['taxpayer.occupation', 'Teacher']], 'What is your ZIP code?');
+      const before = chats.length;
+      const res = await post('/messages', { text: '640.10, and I am a Teacher now' });
+      expect(chats.length - before).toBe(2);
+      expect(facts.filter((f) => f.status === 'active' && ['income.w2[0].federal_withholding', 'taxpayer.occupation'].includes(f.key)).map((f) => f.value).sort()).toEqual([640.1, 'Teacher']);
+      expect(res.json().messages.at(-1).text).toBe('What is your ZIP code?');
+    });
+
+    it('still refuses a written call whose value the client did not type', async () => {
+      oneAtATime([['taxpayer.occupation', 'Baker'], ['income.w2[0].federal_withholding', '999.99']], 'What is your ZIP code?');
+      await post('/messages', { text: 'hello there' });
+      expect(facts.some((f) => f.key === 'income.w2[0].federal_withholding')).toBe(false);
+    });
+  });
+
+  it('never records an answer the model made up after its own question', async () => {
+    script = [{ content: 'Do you want to itemize?{"key":"deductions.wants_to_itemize","value":"yes"}Do you want to itemize?' }, { content: 'Do you want to itemize?' }];
+    await post('/messages', { text: 'ok' });
+    expect(facts.some((f) => f.key === 'deductions.wants_to_itemize')).toBe(false);
+  });
+
+  it('shows one reply, not two, when a call that came with a reply is refused', async () => {
+    const shown = (await post('/start')).json().messages.length;
+    script = [{ content: '{"key":"address.city","value":"Springfield, OH"}What is your occupation?' }, { content: 'Which city do you live in?' }];
+    const res = await post('/messages', { text: 'the usual place' });
+    expect(res.json().messages.slice(shown).map((m: { text: string }) => m.text)).toEqual(['the usual place', 'Which city do you live in?']);
+  });
+
+  it('saves the same note for the CPA once', async () => {
+    const note = { question: 'Client mentioned a boat.', fact_key: '' };
+    script = [{ calls: [['flag_open_question', note]] }, { content: `${JSON.stringify(note)}What is your occupation?` }];
+    await post('/messages', { text: 'I have a boat' });
+    const notes = (await app.inject({ url: `/cases/${CASE}/interview/notes`, headers: await auth.asUser('cpa') })).json();
+    expect(notes.filter((n: { text: string }) => n.text === note.question)).toHaveLength(1);
+  });
+
+  it('says whether a reply is still being written', async () => {
+    const read = async () => (await app.inject({ url: `/cases/${CASE}/interview`, headers: await auth.asUser('client') })).json().replying;
+    expect(await read()).toBe(false);
+    const release = await createStore(db.pool).tryLock(CASE);
+    expect(await read()).toBe(true);
+    await release!();
+    expect(await read()).toBe(false);
   });
 
   it('records open questions for the CPA, visible only to the CPA', async () => {
@@ -367,6 +473,405 @@ describe('interview', () => {
 
   it('keeps other clients out', async () => {
     expect((await app.inject({ url: `/cases/${CASE}/interview`, headers: await auth.asUser('other') })).statusCode).toBe(404);
+  });
+});
+
+describe('items the client cannot answer', () => {
+  const recorded: Record<string, string | number | boolean> = {
+    'filing.status': 'single', 'taxpayer.first_name': 'Robin', 'taxpayer.last_name': 'Quill', 'taxpayer.occupation': 'Baker',
+    'address.street': '9 Oak Row', 'address.city': 'Salem', 'address.state': 'OR', 'address.zip': '97301', 'dependents.any': false,
+    'income.w2_count': 1, 'income.w2[0].employer_name': 'Acme', 'income.w2[0].wages': 52000, 'income.w2[0].federal_withholding': 4100,
+    'income.interest_count': 0, 'income.dividends_count': 0, 'income.other_any': false, 'deductions.wants_to_itemize': false,
+    'payments.estimated_any': false, 'refund.direct_deposit': false,
+  };
+  const EIN = 'income.w2[0].employer_ein';
+  const savedId = (kind: vault.IdentifierSummary['kind'], subject = 'taxpayer', masked = '****') => ({ id: randomUUID(), caseId: CASE, kind, subject, placeholder: `[${kind.toUpperCase()}:${subject}]`, masked, createdAt: new Date().toISOString() });
+  /** The interview with everything recorded except the given keys, and the agent's question on screen. */
+  async function setUp(missing: string[]) {
+    await db.pool.query('DELETE FROM interview_messages');
+    await db.pool.query('DELETE FROM interview_notes');
+    facts = [];
+    kase.status = 'interviewing';
+    identifiers = [savedId('ssn'), savedId('date_of_birth')];
+    for (const [key, value] of Object.entries(recorded)) {
+      if (!missing.includes(key)) await ports.recordFact(CASE, { key, value, source: { type: 'answer', messageId: randomUUID() } });
+    }
+    script = [{ content: 'Next question?' }];
+    expect((await post('/start')).statusCode).toBe(200);
+  }
+  const flag = (fact_key: string): [string, Record<string, unknown>] => ['flag_open_question', { question: `Client does not know ${fact_key}.`, fact_key }];
+  const notes = async () => (await app.inject({ url: `/cases/${CASE}/interview/notes`, headers: await auth.asUser('cpa') })).json();
+  const toolResults = () => JSON.stringify(chats.at(-1)!.messages.filter((m) => m.role === 'tool'));
+
+  beforeEach(() => setUp([EIN]));
+
+  it('submits once the last unknown item is left to the CPA as an open question', async () => {
+    script = [{ calls: [flag(EIN)] }, { content: 'That is fine. Your CPA will follow up.' }];
+    const res = await post('/messages', { text: "I don't know the EIN" });
+    expect(kase.status).toBe('submitted');
+    expect(res.json().progress.remaining).toBe(0);
+    expect(res.json().actions).toEqual([{ type: 'finished' }]);
+    expect(await notes()).toEqual([expect.objectContaining({ kind: 'open_question', factKey: EIN, deferred: true })]);
+    // The model's list of what is needed agreed with that.
+    expect(JSON.stringify(chats.at(-1)!.messages[0])).toContain('Everything is collected');
+  });
+
+  it('keeps an item needed when the client did not say they do not know it', async () => {
+    script = [{ calls: [flag(EIN)] }, { content: 'What is the EIN?' }];
+    const res = await post('/messages', { text: 'I sold some stock too' });
+    expect(toolResults()).toContain('still needed');
+    expect(await notes()).toEqual([expect.objectContaining({ deferred: false })]);
+    expect(res.json().progress.remaining).toBe(1);
+    expect(kase.status).toBe('interviewing');
+  });
+
+  it('lets one "I don\'t know" cover only the topic that was asked about', async () => {
+    await setUp(['address.zip', EIN, 'income.other_any']);
+    script = [{ calls: [flag('address.zip'), flag(EIN), flag('income.other_any')] }, { content: 'What is the EIN?' }];
+    const res = await post('/messages', { text: 'not sure' });
+    expect((await notes()).filter((n: { deferred: boolean }) => n.deferred).map((n: { factKey: string }) => n.factKey)).toEqual(['address.zip']);
+    expect(res.json().progress.remaining).toBe(2);
+  });
+
+  it('matches "I don\'t know" to the W-2 being discussed when there are several', async () => {
+    // The first W-2 lacks only its EIN; nothing has been asked about the second one yet.
+    await ports.recordFact(CASE, { key: 'income.w2_count', value: 2, source: { type: 'answer', messageId: randomUUID() } });
+    script = [{ calls: [flag(EIN), flag('income.w2[1].employer_name')] }, { content: 'Who is the second employer?' }];
+    const res = await post('/messages', { text: "I don't know the EIN" });
+    expect((await notes()).filter((n: { deferred: boolean }) => n.deferred).map((n: { factKey: string }) => n.factKey)).toEqual([EIN]);
+    expect(res.json().progress.remaining).toBe(4);
+  });
+
+  it('stops a model that keeps flagging the same needed item', async () => {
+    const original = ports.chat;
+    const before = chats.length;
+    // It writes the same flag every time until it is told to write only a reply.
+    ports.chat = async (req) => {
+      chats.push(req);
+      const content = JSON.stringify(req.messages[0]).includes('Write only your reply') ? 'What is the EIN?' : JSON.stringify(flag(EIN)[1]);
+      return { message: { content, tool_calls: [], reasoning: null }, model: 'test', usage: { promptTokens: 1, completionTokens: 1 }, redactions: 0 };
+    };
+    try {
+      const res = await post('/messages', { text: 'it is complicated' });
+      expect(res.json().messages.at(-1).text).toBe('What is the EIN?');
+      expect(chats.length - before).toBe(4);
+    } finally {
+      ports.chat = original;
+    }
+  });
+
+  it('saves a note again when the same one was settled by an answer', async () => {
+    script = [{ calls: [flag(EIN)] }, { content: 'That is fine.' }];
+    identifiers = [];
+    await post('/messages', { text: "I don't know" });
+    script = [{ calls: [['record_fact', { key: EIN, value: '12-3456789' }], flag(EIN)] }, { content: 'Thank you.' }];
+    await post('/messages', { text: 'Maybe 12-3456789, not sure' });
+    expect(await notes()).toEqual([expect.objectContaining({ factKey: EIN, deferred: false })]);
+  });
+
+  describe('replies written before the checklist changed', () => {
+    const line = (key: string, value: string) => JSON.stringify({ key, value });
+    const texts = (res: { json(): { messages: Array<{ role: string; text: string }> } }) => res.json().messages.filter((m) => m.role === 'agent').map((m) => m.text);
+
+    it('asks for the bank details right after a yes to direct deposit', async () => {
+      await setUp(['refund.direct_deposit']);
+      script = [{ content: `${line('refund.direct_deposit', 'yes')}\nThank you, your CPA will review everything.` }, { content: 'Please fill in your three private details at the top.' }];
+      const res = await post('/messages', { text: 'yes' });
+      expect(texts(res)).not.toContain('Thank you, your CPA will review everything.');
+      expect(texts(res).at(-1)).toBe('Please fill in your three private details at the top.');
+      // The second call was told what is needed now.
+      expect(JSON.stringify(chats.at(-1)!.messages[0])).toContain('bank_account_type');
+      expect(res.json().progress.identifiersRemaining).toBe(3);
+    });
+
+    it('closes with a closing message, not with a question nobody can answer', async () => {
+      await setUp(['refund.direct_deposit']);
+      await ports.recordFact(CASE, { key: EIN, value: '12-3456789', source: { type: 'answer', messageId: randomUUID() } });
+      script = [{ content: `${line('refund.direct_deposit', 'no')}\nWhat else should I know?` }, { content: 'Thank you. Your CPA will contact you.' }];
+      const res = await post('/messages', { text: 'no' });
+      expect(kase.status).toBe('submitted');
+      expect(texts(res)).not.toContain('What else should I know?');
+      expect(texts(res).at(-1)).toBe('Thank you. Your CPA will contact you.');
+    });
+
+    it('records facts whose keys appear only once the count is known', async () => {
+      await setUp(['income.w2_count', 'income.w2[0].employer_name', EIN, 'income.w2[0].wages', 'income.w2[0].federal_withholding', 'refund.direct_deposit']);
+      script = [{ content: `${line('income.w2_count', '1')}\nWho is the employer?` }, { content: `${line('income.w2[0].employer_name', 'Acme')}${line('income.w2[0].wages', '52000')}\nWhat is the EIN?` }];
+      const res = await post('/messages', { text: 'One W-2, Acme, box 1 52000' });
+      expect(facts.filter((f) => f.status === 'active').map((f) => f.key)).toEqual(expect.arrayContaining(['income.w2[0].employer_name', 'income.w2[0].wages']));
+      expect(texts(res).at(-1)).toBe('What is the EIN?');
+      expect(texts(res)).not.toContain('Who is the employer?');
+    });
+
+    it('does not lose a correction when the model only repeats the old value', async () => {
+      const old = facts.find((f) => f.key === 'income.w2[0].wages')!.value as number;
+      script = [
+        { content: `${line('income.w2[0].wages', String(old))}\nThanks, I updated that.` },
+        { calls: [['record_fact', { key: 'income.w2[0].wages', value: '54000' }]] },
+        { content: 'Your wages are now 54000. What is the EIN?' },
+      ];
+      const res = await post('/messages', { text: 'Actually my wages were 54000' });
+      expect(facts.find((f) => f.key === 'income.w2[0].wages' && f.status === 'active')?.value).toBe(54000);
+      expect(texts(res)).not.toContain('Thanks, I updated that.');
+    });
+
+    it('does not lose a correction that comes with another new fact', async () => {
+      const old = facts.find((f) => f.key === 'income.w2[0].wages')!.value as number;
+      script = [
+        { content: `${line('income.w2[0].wages', String(old))}${line(EIN, '12-3456789')}\nThanks, both are updated.` },
+        { calls: [['record_fact', { key: 'income.w2[0].wages', value: '54000' }]] },
+        { content: 'Your wages are now 54000.' },
+      ];
+      identifiers = [];
+      const res = await post('/messages', { text: 'Actually wages were 54000, and the EIN is 12-3456789' });
+      expect(facts.find((f) => f.key === 'income.w2[0].wages' && f.status === 'active')?.value).toBe(54000);
+      expect(texts(res)).not.toContain('Thanks, both are updated.');
+    });
+
+    it('takes the reply from a model that repeats a fact beside it every time', async () => {
+      const content = `${line('taxpayer.occupation', String(recorded['taxpayer.occupation']))}\nWhat is the EIN?`;
+      script = Array.from({ length: 8 }, () => ({ content }));
+      const before = chats.length;
+      const res = await post('/messages', { text: 'yes, that is right' });
+      expect(texts(res).at(-1)).toBe('What is the EIN?');
+      expect(chats.length - before).toBe(3);
+    });
+
+    describe('when the last item arrives', () => {
+      const original = ports.chat;
+      beforeEach(async () => {
+        await ports.recordFact(CASE, { key: EIN, value: '12-3456789', source: { type: 'answer', messageId: randomUUID() } });
+        identifiers = [savedId('ssn')];
+      });
+      afterEach(() => {
+        ports.chat = original;
+      });
+
+      it('closes properly when it is saved while the model is answering', async () => {
+        script = [{ content: 'Please add your date of birth at the top.' }, { content: 'Thank you. Your CPA will contact you.' }];
+        ports.chat = async (req) => {
+          const res = await original(req);
+          identifiers = [savedId('ssn'), savedId('date_of_birth')];
+          return res;
+        };
+        const res = await post('/messages', { text: 'where do I put it?' });
+        expect(kase.status).toBe('submitted');
+        expect(texts(res)).not.toContain('Please add your date of birth at the top.');
+        expect(texts(res).at(-1)).toBe('Thank you. Your CPA will contact you.');
+      });
+
+      it('never closes by asking for the last answer again', async () => {
+        identifiers = [savedId('ssn'), savedId('date_of_birth')];
+        script = Array.from({ length: 8 }, () => ({ content: 'We need to call the function now.' }));
+        const res = await post('/messages', { text: 'done' });
+        expect(kase.status).toBe('submitted');
+        expect(texts(res).at(-1)).toMatch(/^Thank you, that is everything/);
+      });
+
+      it('keeps a closing message that comes with a new note', async () => {
+        identifiers = [savedId('ssn'), savedId('date_of_birth')];
+        script = [{ content: `${JSON.stringify({ note: 'Client seemed unsure.', fact_key: '' })}\nThank you. Your CPA will contact you.` }];
+        const before = chats.length;
+        const res = await post('/messages', { text: 'I think that is all' });
+        expect(chats.length - before).toBe(1);
+        expect(texts(res).at(-1)).toBe('Thank you. Your CPA will contact you.');
+        expect(kase.status).toBe('submitted');
+      });
+    });
+  });
+
+  it('does not reuse an old "I don\'t know" on a turn where the client typed nothing', async () => {
+    identifiers = [];
+    script = [{ content: 'Please fill in your private details.' }];
+    await post('/messages', { text: 'no idea' });
+    script = [{ calls: [flag(EIN)] }, { content: 'What is the EIN?' }];
+    await post('/identifier-saved', { kind: 'ssn', subject: 'taxpayer' });
+    expect(toolResults()).toContain('still needed');
+    expect(kase.status).toBe('interviewing');
+  });
+
+  it('does not let an answer replace a value from a document, and flags it for the CPA once', async () => {
+    const wages = 'income.w2[0].wages';
+    await ports.recordFact(CASE, { key: wages, value: 40000, source: { type: 'document', documentId: randomUUID(), field: 'box 1', confidence: 0.99 } });
+    script = [{ calls: [['record_fact', { key: wages, value: '9000' }]] }, { content: 'Your CPA will look at that. What is the EIN?' }];
+    await post('/messages', { text: 'my wages were 9000' });
+    expect(facts.filter((f) => f.key === wages && f.status === 'active').map((f) => f.value)).toEqual([40000]);
+    script = [{ calls: [['record_fact', { key: wages, value: '9000' }]] }, { content: 'What is the EIN?' }];
+    await post('/messages', { text: 'yes, 9000' });
+    const flags = (await notes()).filter((n: { kind: string }) => n.kind === 'flag');
+    expect(flags).toEqual([expect.objectContaining({ factKey: wages, text: expect.stringContaining('9000') })]);
+  });
+
+  it('drops a note that the client does not know something once they have said it', async () => {
+    // Reproduces a practice run: the note stayed for the CPA although the client answered next.
+    script = [{ calls: [flag(EIN)] }, { content: 'What is the EIN?' }];
+    await post('/messages', { text: 'one W-2' });
+    expect(await notes()).toHaveLength(1);
+    script = [{ calls: [['record_fact', { key: EIN, value: '12-3456789' }]] }, { content: 'Thank you.' }];
+    await post('/messages', { text: '12-3456789' });
+    expect(await notes()).toEqual([]);
+  });
+
+  it('keeps a note about something unknown that goes with an answer already given', async () => {
+    script = [
+      { calls: [['record_fact', { key: 'income.other_any', value: 'yes' }], ['flag_open_question', { question: 'Client sold stock but does not know the cost.', fact_key: 'income.other_any' }]] },
+      { content: 'Your CPA will follow up.' },
+    ];
+    await post('/messages', { text: 'yes, I sold stock' });
+    expect(await notes()).toHaveLength(1);
+  });
+
+  it('refuses keys that do not exist or are not needed, and saves nothing for them', async () => {
+    script = [{ calls: [flag('income.w2.ein'), flag('income.w2[7].wages'), flag('spouse.first_name')] }, { content: 'What is the EIN?' }];
+    await post('/messages', { text: "I don't know" });
+    expect(toolResults()).toContain('\\"income.w2.ein\\" is not a key');
+    expect(toolResults()).toContain('\\"income.w2[7].wages\\" is not needed');
+    expect(await notes()).toEqual([]);
+    expect(kase.status).toBe('interviewing');
+  });
+
+  it('lets a later answer win over the open question, and expands a count that was unknown', async () => {
+    await setUp(['income.w2_count', 'income.w2[0].employer_name', EIN, 'income.w2[0].wages', 'income.w2[0].federal_withholding', 'refund.direct_deposit']);
+    script = [{ calls: [flag('income.w2_count')] }, { content: 'Do you want direct deposit?' }];
+    expect((await post('/messages', { text: "I'm not sure how many" })).json().progress.remaining).toBe(1);
+    script = [{ calls: [['record_fact', { key: 'income.w2_count', value: '1' }]] }, { content: 'Who is the employer?' }];
+    const res = await post('/messages', { text: 'Found it: one W-2' });
+    // The four W-2 items are needed now, and the CPA no longer sees the count as open.
+    expect(res.json().progress.remaining).toBe(5);
+    expect(await notes()).toEqual([]);
+  });
+
+  it('accepts an EIN typed or pasted with a non-breaking hyphen', async () => {
+    // Reproduces a refused answer: the agent wrote the example format with U+2011, and the client copied it.
+    script = [{ calls: [['record_fact', { key: EIN, value: '12\u20113456789' }]] }, { content: 'Thank you.' }];
+    await post('/messages', { text: '12\u20113456789' });
+    expect(facts.find((f) => f.key === EIN)?.value).toBe('12-3456789');
+  });
+
+  it('asks for the three parts of the refund account, in the order of Form 1040', async () => {
+    await setUp(['refund.direct_deposit']);
+    await ports.recordFact(CASE, { key: EIN, value: '12-3456789', source: { type: 'answer', messageId: randomUUID() } });
+    script = [{ calls: [['record_fact', { key: 'refund.direct_deposit', value: 'yes' }]] }, { content: 'Please fill in your private details at the top of the page.' }];
+    const kinds = (res: { json: () => { actions: Array<{ kind?: string }> } }) => res.json().actions.map((a) => a.kind);
+    const res = await post('/messages', { text: 'yes, direct deposit' });
+    expect(kinds(res)).toEqual(['bank_routing', 'bank_account_type', 'bank_account']);
+    expect(res.json().progress.identifiersRemaining).toBe(3);
+    expect(kase.status).toBe('interviewing');
+    identifiers.push(savedId('bank_routing', 'refund', '*****0021'));
+    script = [{ content: 'Thanks. Next, the account type under private details.' }];
+    expect(kinds(await post('/identifier-saved', { kind: 'bank_routing', subject: 'refund' }))).toEqual(['bank_account_type', 'bank_account']);
+    identifiers.push(savedId('bank_account_type', 'refund', 'Checking'), savedId('bank_account', 'refund', '****6789'));
+    script = [{ content: 'Thank you.' }];
+    const done = await post('/identifier-saved', { kind: 'bank_account', subject: 'refund' });
+    expect(kase.status).toBe('submitted');
+    expect(done.json().savedDetails.slice(-3)).toEqual([
+      { kind: 'bank_routing', subject: 'refund', label: 'Routing number for the refund account', masked: '*****0021' },
+      { kind: 'bank_account_type', subject: 'refund', label: 'Account type for the refund account', masked: 'Checking' },
+      { kind: 'bank_account', subject: 'refund', label: 'Account number for the refund account', masked: '****6789' },
+    ]);
+  });
+
+  it('asks nothing more of an interview submitted before the account type was needed', async () => {
+    await setUp(['refund.direct_deposit']);
+    await ports.recordFact(CASE, { key: 'refund.direct_deposit', value: true, source: { type: 'answer', messageId: randomUUID() } });
+    identifiers.push(savedId('bank_routing', 'refund'), savedId('bank_account', 'refund'));
+    kase.status = 'submitted';
+    const res = await app.inject({ url: `/cases/${CASE}/interview`, headers: await auth.asUser('client') });
+    expect(res.json().actions).toEqual([{ type: 'finished' }]);
+    expect(res.json().progress).toEqual({ remaining: 0, identifiersRemaining: 0 });
+    expect(kase.status).toBe('submitted');
+  });
+
+  it('shows what is recorded in plain words, as soon as it is recorded', async () => {
+    const read = async () => (await app.inject({ url: `/cases/${CASE}/interview`, headers: await auth.asUser('client') })).json();
+    const find = (s: { collected: Array<{ key: string }> }, key: string) => s.collected.find((c) => c.key === key);
+    const original = ports.chat;
+    let midTurn: Awaited<ReturnType<typeof read>> | undefined;
+    script = [{ calls: [flag(EIN)] }, { content: 'That is fine.' }];
+    identifiers = [savedId('itin', 'taxpayer', '***-**-6789')];
+    ports.chat = async (req) => {
+      if (req.tools?.length === 0) midTurn = await read();
+      return original(req);
+    };
+    try {
+      const res = await post('/messages', { text: "I don't know the EIN" });
+      const group = (await ports.listFacts(CASE)).find((f) => f.key === 'income.w2[0].employer_name')!.value;
+      expect(find(res.json(), 'income.w2[0].wages')).toMatchObject({ group: `W-2 from ${group}`, label: 'Wages' });
+      expect(find(res.json(), 'income.w2[0].wages')).toHaveProperty('value', expect.stringMatching(/^\$[\d,]+\.\d\d$/));
+      expect(find(res.json(), EIN)).toMatchObject({ value: 'Left for your CPA' });
+      expect(find(res.json(), 'filing.status')).toMatchObject({ group: 'About you', value: 'Single' });
+      expect(find(res.json(), 'refund.direct_deposit')).toMatchObject({ group: 'Refund', value: 'No' });
+      expect(res.json().savedDetails).toEqual([{ kind: 'itin', subject: 'taxpayer', label: "Taxpayer's SSN or ITIN", masked: '***-**-6789' }]);
+      // Read while the turn was still running.
+      expect(midTurn).toMatchObject({ replying: true });
+      expect(find(midTurn, EIN)).toMatchObject({ value: 'Left for your CPA' });
+      // Each group appears once, in one piece.
+      const groups = res.json().collected.map((c: { group: string }) => c.group);
+      expect(groups.filter((g: string, i: number) => g !== groups[i - 1])).toEqual([...new Set(groups)]);
+      expect((await app.inject({ url: `/cases/${CASE}/interview`, headers: await auth.asUser('other') })).statusCode).toBe(404);
+    } finally {
+      ports.chat = original;
+    }
+  });
+
+  it('still waits for identifiers when every fact is recorded or left to the CPA', async () => {
+    identifiers = [savedId('ssn')];
+    script = [{ calls: [flag(EIN)] }, { content: 'Please fill in your private details.' }];
+    const res = await post('/messages', { text: "I don't know" });
+    expect(res.json().progress).toEqual({ remaining: 0, identifiersRemaining: 1 });
+    expect(kase.status).toBe('interviewing');
+  });
+});
+
+describe('saving a private detail while a question is waiting', () => {
+  beforeEach(async () => {
+    await db.pool.query('DELETE FROM interview_messages');
+    await db.pool.query('DELETE FROM interview_notes');
+    facts = [];
+    identifiers = [];
+    kase.status = 'open';
+  });
+  const save = async (kind: 'ssn' | 'date_of_birth') => {
+    identifiers = [...identifiers, { id: randomUUID(), caseId: CASE, kind, subject: 'taxpayer', placeholder: `[${kind.toUpperCase()}:taxpayer]`, masked: '****', createdAt: new Date().toISOString() }];
+    return post('/identifier-saved', { kind, subject: 'taxpayer' });
+  };
+
+  it('does not ask the waiting question again', async () => {
+    // Reproduces a user report: the client filled in both private details before answering the first
+    // question, and each save made the agent ask for the filing status once more.
+    script = [{ content: 'Hello! What is your filing status?' }, { content: 'What is your filing status?' }, { content: 'What is your filing status?' }];
+    await post('/start');
+    await save('ssn');
+    const res = await save('date_of_birth');
+    expect(res.statusCode).toBe(200);
+    expect(res.json().messages.map((m: { text: string }) => m.text)).toEqual(['Hello! What is your filing status?']);
+    expect(res.json().actions).toEqual([]);
+  });
+
+  it('carries on when the agent was waiting for a private detail, not for an answer', async () => {
+    script = [{ content: 'Please fill in your SSN under private details.' }];
+    await post('/start');
+    script = [{ content: 'Thanks. What is your filing status?' }];
+    expect((await save('ssn')).json().messages.at(-1).text).toBe('Thanks. What is your filing status?');
+  });
+});
+
+describe('asksForPrivateDetails', () => {
+  it.each(['Please fill in your SSN under private details.', 'Please add the account type for your refund at the top.', 'All set. Could you fill in your date of birth at the top?', 'Please enter your SSN at the top. Thank you!'])('accepts: %s', (t) => {
+    expect(asksForPrivateDetails(t)).toBe(true);
+  });
+  // Reproduces a repeated question: saving the next detail started a turn while this question waited.
+  it.each(['Thanks, your SSN is saved. How many W-2 forms did you get?', 'Your private details go at the top. First, what is your filing status?', 'What is your filing status?', 'What is the EIN for Acme? Your SSN is safe.', 'Did you earn interest, for example from a checking or savings account?'])('refuses: %s', (t) => {
+    expect(asksForPrivateDetails(t)).toBe(false);
+  });
+});
+
+describe('saysCannotAnswer', () => {
+  it.each(["I don't know", 'I don\u2019t know', 'dont know it', 'not sure', 'No idea', "I can't find my W-2", 'I do not have it with me', 'I lost it', 'idk'])('accepts: %s', (t) => {
+    expect(saysCannotAnswer(t)).toBe(true);
+  });
+  it.each(['no', 'single', '9 Oak Row', 'Acme Corp', '12-3456789', 'I also sold some stock', 'not married'])('refuses: %s', (t) => {
+    expect(saysCannotAnswer(t)).toBe(false);
   });
 });
 

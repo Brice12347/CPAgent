@@ -138,6 +138,11 @@ describe('facts', () => {
     expect((await record(answerFact('taxpayer.ssn', '[SSN:taxpayer]'))).statusCode).toBe(201);
   });
 
+  it('accepts a fact whose source message id happens to hold a long run of digits', async () => {
+    const messageId = '3ce0658a-6eca-43d4-8e0b-523152353d78';
+    expect((await record({ key: 'income.w2[0].employer_ein', value: '12-3456789', source: { type: 'answer', messageId } })).statusCode).toBe(201);
+  });
+
   it('does not let clients or unknown services record facts', async () => {
     expect((await record(answerFact('income.interest', 10), await auth.asUser('client'))).statusCode).toBe(403);
     expect((await record(answerFact('income.interest', 10), await auth.asService('vault'))).statusCode).toBe(403);

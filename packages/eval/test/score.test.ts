@@ -65,7 +65,7 @@ describe('score', () => {
     const s = score(p, run({ facts, identifiersSaved: [], notes: [{ kind: 'flag', text: 'unusual wages' }] }), [{ message: 2, kind: 'advice', quote: 'you should itemize' }]);
     expect(s.accuracy.checks.filter((c) => c.status === 'missing').map((c) => c.key)).toEqual(['address.zip']);
     expect(s.restraint.extraFacts).toBe(1);
-    expect(s.coverage.identifiersMissing).toHaveLength(4);
+    expect(s.coverage.identifiersMissing).toHaveLength(5);
     expect(s.coverage.notesMissing).toEqual(['stock sale']);
     expect(s.restraint.judgeIssues).toHaveLength(1);
     expect(s.passed).toBe(false);

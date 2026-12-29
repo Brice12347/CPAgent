@@ -6,7 +6,7 @@ import { ui } from './ui.tsx';
 export function SignOut() {
   const { signOut } = useClerk();
   return (
-    <button type="button" className={ui.quiet} onClick={() => void signOut({ redirectUrl: '/sign-in' })}>
+    <button type="button" className={ui.quiet} onClick={() => void signOut({ redirectUrl: '/' })}>
       Sign out
     </button>
   );

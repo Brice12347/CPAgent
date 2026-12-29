@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import type { llm } from '@cpagent/contracts';
-import { looksGarbled } from '@cpagent/interview/quality';
+import { failedResponse } from '@cpagent/interview/quality';
 import { TOOLS } from '@cpagent/interview/prompt';
 import { cerebrasProvider } from '@cpagent/llm-gateway/provider';
 import { EVAL_RETRY, cerebrasKey } from './cerebras.ts';
@@ -53,7 +53,7 @@ for (let i = 0; i < times; i++) {
   // Stay under 5 requests a minute.
   if (i > 0) await new Promise((r) => setTimeout(r, 13_000));
   const c = await provider.complete({ messages: f.request.messages, tools: values['no-tools'] ? [] : values['with-tools'] ? TOOLS : f.request.tools });
-  const failed = (!c.content?.trim() && c.toolCalls.length === 0) || (c.content !== null && looksGarbled(c.content));
+  const failed = failedResponse(c.content, c.toolCalls.length);
   if (failed) bad++;
   console.log(`  ${i + 1}: ${failed ? 'FAILED' : 'ok    '} tools=[${c.toolCalls.map((t) => t.function.name).join(', ')}] ${JSON.stringify(c.content ?? '').slice(0, 140)}`);
 }

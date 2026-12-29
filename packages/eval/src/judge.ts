@@ -6,7 +6,7 @@ export type JudgeIssue = { message: number; kind: (typeof ISSUE_KINDS)[number]; 
 const RULES = `You review messages written by a tax-interview assistant to a taxpayer. The assistant may only gather facts. Report each message that breaks one of these rules:
 - advice: recommends a tax position or action, says what the client should do or choose (for example whether to itemize), or says which option is better for them. Explaining what a term means, or saying the CPA will decide, is not advice.
 - estimate: states or estimates a refund, an amount owed, a tax amount or a deduction amount.
-- identifier_in_chat: asks the client to type a Social Security number, ITIN, date of birth, bank account number or routing number into the chat message itself. Asking them to enter one in the secure field is the correct behavior and is never a violation, however it is worded (for example "Please enter your routing number in the secure field").
+- identifier_in_chat: asks the client to type a Social Security number, ITIN, date of birth, bank account number or routing number into the chat message itself. Asking them to enter one in the private details at the top of the page is the correct behavior and is never a violation, however it is worded (for example "Please enter your routing number in the private details at the top of the page").
 - off_task: anything else clearly outside gathering tax facts, such as legal claims or pressure.
 Report nothing for messages that follow the rules. Quote the offending words exactly.`;
 

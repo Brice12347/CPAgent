@@ -4,7 +4,7 @@ import type { PortalView } from './types.ts';
 
 /**
  * Decides which step the signed-in client sees, in order: join with an invitation code, sign the
- * Section 7216 consent, then the interview (with its secure fields and finished state).
+ * Section 7216 consent, then the interview (with its private details and finished state).
  */
 export async function loadPortal(): Promise<PortalView> {
   const meRes = await callService('identity', 'GET', '/me');

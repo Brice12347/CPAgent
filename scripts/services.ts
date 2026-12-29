@@ -1,4 +1,4 @@
-/** The Phase 1 services and their local ports. */
+/** The services and their local ports. */
 export const SERVICES = {
   identity: 4101,
   audit: 4102,
@@ -7,6 +7,7 @@ export const SERVICES = {
   consent: 4105,
   'llm-gateway': 4106,
   interview: 4107,
+  documents: 4108,
 } as const;
 
 export type ServiceName = keyof typeof SERVICES;

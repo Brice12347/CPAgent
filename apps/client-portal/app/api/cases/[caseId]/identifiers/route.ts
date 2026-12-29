@@ -5,7 +5,7 @@ import { callService, errorCode } from '../../../../../lib/services.ts';
 import type { IdentifierSavedResponse } from '../../../../../lib/types.ts';
 
 /**
- * Saves an identifier from a secure field: first in the vault, which encrypts it and returns only a
+ * Saves an identifier entered as a private detail: first in the vault, which encrypts it and returns only a
  * masked form, then tells the interview that it was saved (with the kind and subject, never the value).
  */
 export async function POST(req: Request, { params }: { params: Promise<{ caseId: string }> }) {
@@ -15,8 +15,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ caseId:
     const { kind, subject } = body;
     if (demo) {
       const masked = demoMask(kind, body.value);
-      if (!masked) return json(400, { error: `${kind}_invalid` });
-      return json(200, { identifier: { kind, subject, masked }, state: demoStateAfterSave(kind, subject) } satisfies IdentifierSavedResponse);
+      if (!masked) return json(400, { error: kind === 'bank_routing' && /^\d{9}$/.test(body.value) ? 'routing_checksum_failed' : `${kind}_invalid` });
+      return json(200, { identifier: { kind, subject, masked }, state: demoStateAfterSave(caseId, kind, subject, masked) } satisfies IdentifierSavedResponse);
     }
 
     const stored = await callService('vault', 'PUT', `/cases/${caseId}/identifiers`, body);

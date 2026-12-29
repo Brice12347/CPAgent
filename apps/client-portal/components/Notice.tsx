@@ -1,23 +1,23 @@
 import type { ShellProps } from './Portal.tsx';
 import { Shell } from './Shell.tsx';
-import { Headline, Stage, ui } from './ui.tsx';
+import { Headline, ui } from './ui.tsx';
 import styles from './views.module.css';
 
-/** A single calm statement for the states with nothing to do yet. */
-export function Notice({ shell, lead, rest, body, retry }: { shell: ShellProps; lead: string; rest: string; body: string; retry?: () => void }) {
+/** One statement, for the states with nothing to do yet. */
+export function Notice({ shell, title, body, retry }: { shell: ShellProps; title: string; body: string; retry?: () => void }) {
   return (
-    <Shell {...shell}>
-      <div className={styles.center}>
-        <Stage labelledBy="notice-title">
-          <Headline lead={lead} rest={rest} id="notice-title" />
+    <Shell {...shell} sky="still">
+      <section className={styles.open} aria-labelledby="notice-title">
+        <div className={styles.words} data-sky-clear>
+          <Headline id="notice-title">{title}</Headline>
           <p className={ui.lede}>{body}</p>
           {retry ? (
-            <button type="button" className={ui.quiet} onClick={retry}>
+            <button type="button" className={ui.onSky} onClick={retry}>
               Try again
             </button>
           ) : null}
-        </Stage>
-      </div>
+        </div>
+      </section>
     </Shell>
   );
 }

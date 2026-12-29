@@ -172,7 +172,7 @@ export function buildApp(deps: ConsentDeps): FastifyInstance {
 
   // ---- Internal ----
 
-  app.get('/internal/cases/:caseId/consent-status', { preHandler: guard.service(['case', 'interview']) }, async (req) => {
+  app.get('/internal/cases/:caseId/consent-status', { preHandler: guard.service(['case', 'interview', 'documents']) }, async (req) => {
     const { caseId } = CaseParams.parse(req.params);
     const [latest] = await store.listForCase(caseId);
     const active = latest ? await store.activeText(latest.tenant_id) : null;

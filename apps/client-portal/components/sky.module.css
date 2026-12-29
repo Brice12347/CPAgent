@@ -1,0 +1,55 @@
+/* The sky fills its nearest positioned parent. The still picture is underneath, the live sky on top. */
+
+.sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #0e3a77 0%, #1f5f9e 60%, #7ea9c9 100%);
+  pointer-events: none;
+}
+
+.still,
+.live {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.still {
+  object-fit: cover;
+}
+
+/*
+ * The still pictures leave room for words in the middle, as on the landing page. On the other screens
+ * the words sit elsewhere, so until the live sky has made room for them the picture is darkened.
+ */
+.sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #0e3a77;
+  opacity: 0;
+  transition: opacity 600ms ease-out;
+}
+
+.sky[data-dim]::after {
+  opacity: 0.72;
+}
+
+.live {
+  opacity: 0;
+  transition: opacity 600ms ease-out;
+}
+
+.live[data-ready='true'] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live {
+    transition: none;
+  }
+}
