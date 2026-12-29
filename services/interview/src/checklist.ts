@@ -20,7 +20,10 @@ export async function loadChecklist(ports: InterviewPorts, store: Store, caseId:
   const deferred = new Set(notes.flatMap((n) => (n.deferred && n.factKey !== null ? [n.factKey] : [])));
   const identifiers = await ports.listIdentifiers(caseId);
   const remaining = interview.remainingItems(facts, identifiers, deferred);
-  return { facts, notes, deferred, identifiers, remaining, complete: remaining.missingFacts.length === 0 && remaining.missingIdentifiers.length === 0 };
+  const collected = remaining.missingFacts.length === 0 && remaining.missingIdentifiers.length === 0;
+  // After the interview only the CPA can accept a tax form, so it does not close over one that waits.
+  const waiting = collected ? await ports.formsWaiting(caseId) : 0;
+  return { facts, notes, deferred, identifiers, remaining, waiting, complete: collected && waiting === 0 };
 }
 
 /**

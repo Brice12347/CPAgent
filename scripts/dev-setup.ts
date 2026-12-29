@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { exportJWK, exportPKCS8, exportSPKI, generateKeyPair } from 'jose';
-import { DEV_DIR, DEV_ISSUER, DEV_ORIGIN, SERVICES, SERVICE_NAMES } from './services.ts';
+import { DEV_DIR, DEV_ISSUER, DEV_ORIGINS, SERVICES, SERVICE_NAMES } from './services.ts';
 
 const force = process.argv.includes('--force');
 /** --auth=clerk uses the Clerk development instance (config/clerk.development.json) instead of local tokens. */
@@ -64,7 +64,7 @@ for (const name of SERVICE_NAMES) {
     ...(authMode === 'clerk'
       ? [`AUTH_ISSUER=${clerk.issuer}`, `AUTH_JWKS_URI=${clerk.jwksUri}`]
       : [`AUTH_ISSUER=${DEV_ISSUER}`, `AUTH_DEV_JWKS='${JSON.stringify({ keys: [publicJwk] })}'`]),
-    `AUTH_AUTHORIZED_PARTIES=${DEV_ORIGIN}`,
+    `AUTH_AUTHORIZED_PARTIES=${DEV_ORIGINS.join(',')}`,
     `SERVICE_PRIVATE_KEY_B64=${keys[name]!.privateB64}`,
     `SERVICE_PUBLIC_KEYS_JSON='${JSON.stringify(callers)}'`,
     `SERVICE_URLS_JSON='${JSON.stringify(urls)}'`,

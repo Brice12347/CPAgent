@@ -147,12 +147,13 @@ export const satisfies = (i: { kind: string; subject: string }, r: IdentifierReq
   i.subject === r.subject && (i.kind === r.kind || (r.kind === 'ssn' && i.kind === 'itin'));
 
 /** A catalog entry for one concrete key. `index` is set for repeated items such as income.w2[1].wages. */
-export type ApplicableFact = { key: string; def: FactDefinition; index?: number };
+export type ApplicableFact = { key: string; def: FactDefinition; index?: number; /** Recorded, but not (yet) among the number of items the client gave: shown, not asked about. */ extra?: true };
 
 /**
  * The facts that apply to this client, in the order they are asked about, recorded or not. Repeated
  * items expand once their count is known: income.w2_count = 2 requires income.w2[0].* and
- * income.w2[1].*, and all of one item comes before the next.
+ * income.w2[1].*, and all of one item comes before the next. Items with something recorded are
+ * always among them: a document can come before the count, or be one more than the client said.
  */
 export function applicableFacts(facts: FactMap): ApplicableFact[] {
   const out: ApplicableFact[] = [];
@@ -163,10 +164,14 @@ export function applicableFacts(facts: FactMap): ApplicableFact[] {
     out.push({ key: def.key, def });
     const group = COUNTED.find((c) => c.count === def.key);
     const count = facts[def.key];
-    if (!group || typeof count !== 'number') continue;
+    if (!group) continue;
+    const known = Object.keys(facts).filter((k) => k.startsWith(`${group.prefix}[`));
     const fields = FACT_CATALOG.filter((d) => d.key.startsWith(`${group.prefix}[i].`) && applies(d));
-    for (let i = 0; i < Math.min(count, MAX_ITEMS); i++) {
-      for (const field of fields) out.push({ key: field.key.replace('[i]', `[${i}]`), def: field, index: i });
+    for (let i = 0; i < MAX_ITEMS; i++) {
+      const counted = typeof count === 'number' && i < count;
+      if (!counted && !known.some((k) => k.startsWith(`${group.prefix}[${i}].`))) continue;
+      const extra = counted ? {} : { extra: true as const };
+      for (const field of fields) out.push({ key: field.key.replace('[i]', `[${i}]`), def: field, index: i, ...extra });
     }
   }
   return out;
@@ -179,7 +184,7 @@ export function applicableFacts(facts: FactMap): ApplicableFact[] {
  */
 export function remainingItems(facts: FactMap, identifiers: Array<{ kind: string; subject: string }>, deferred: ReadonlySet<string> = new Set()) {
   const missingFacts: ChecklistItem[] = applicableFacts(facts)
-    .filter(({ key }) => !(key in facts) && !deferred.has(key))
+    .filter(({ key, extra }) => !(key in facts) && !deferred.has(key) && !extra)
     .map(({ key, def, index }) => ({ key, label: index === undefined ? def.label : `${def.label} (item ${index + 1})`, hint: def.hint }));
   const missingIdentifiers: IdentifierItem[] = IDENTIFIER_REQUIREMENTS.filter(
     (r) => (!r.when || r.when(facts)) && !identifiers.some((i) => satisfies(i, r)),

@@ -22,7 +22,12 @@ const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_CLERK_TELEMETRY_DISABLED: '1' },
   // Do not write AGENTS.md files into the app.
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  experimental: {
+    agentUpgrade: false,
+    // Next.js cuts bodies off at 10 MB before a route sees them, and a cut-off file looks whole. A
+    // little more than our own limit (lib/documents.ts) lets the upload route refuse it instead.
+    proxyClientMaxBodySize: '11mb',
+  },
   transpilePackages: ['@cpagent/contracts'],
   async headers() {
     return [

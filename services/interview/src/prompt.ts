@@ -23,6 +23,8 @@ export function systemPrompt(input: {
   facts: interview.FactMap;
   remaining: Remaining;
   notes: interview.InterviewNote[];
+  /** Tax forms the client still has to check. Looked up only when everything else is collected. */
+  waiting: number;
   /** True once the agent has said something to the client. */
   greeted: boolean;
   /** True when the model writes its facts as lines of JSON before its reply, instead of calling tools. */
@@ -40,7 +42,7 @@ export function systemPrompt(input: {
   const more = missing.length > NEXT_ITEMS ? `\n- and ${missing.length - NEXT_ITEMS} more after these` : '';
   const ids = input.remaining.missingIdentifiers.map((m) => `- ${m.kind} for ${m.subject}: ${m.label}`);
   const notes = input.notes.map((n) => `- (${n.deferred ? `${n.factKey} left for the CPA` : n.kind}) ${n.text}`);
-  const complete = missing.length === 0 && ids.length === 0;
+  const complete = missing.length === 0 && ids.length === 0 && input.waiting === 0;
 
   return `You are the CPAgent interviewer. For the client's CPA, you gather the facts for the client's ${input.taxYear} federal return (Form 1040) by chatting with the client. You are an expert in federal individual tax and know which follow-up questions an answer calls for.
 
@@ -70,7 +72,9 @@ ${recorded.length ? recorded.join('\n') : '- nothing yet'}
 ${
     complete
       ? '## Everything is collected\nEvery fact is recorded or left for the CPA, and all identifiers are saved. Do not ask for anything else. Write a short closing message: thank the client and tell them their CPA will review everything and contact them. The interview then closes.'
-      : `## Still needed, in order\n${next.length ? next.join('\n') + more : '- all facts are recorded'}\n\n## Private details still to fill in, at the top of the client's screen\n${ids.length ? ids.join('\n') : '- none: all are saved'}`
+      : input.waiting > 0
+        ? `## Tax forms to check\nEverything else is collected. The client added ${input.waiting} tax form${input.waiting === 1 ? '' : 's'} that they have not checked yet. Ask them to open "Your tax forms" above the message box, and to accept each form or choose not to use it. Ask for nothing else.`
+        : `## Still needed, in order\n${next.length ? next.join('\n') + more : '- all facts are recorded'}\n\n## Private details still to fill in, at the top of the client's screen\n${ids.length ? ids.join('\n') : '- none: all are saved'}`
   }
 
 ## Notes for the CPA so far

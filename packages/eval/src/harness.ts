@@ -71,6 +71,7 @@ export async function runProfile(profile: Profile, opts: { provider: LlmProvider
     },
     consentStatus: async () => ({ valid: true, consentId: randomUUID(), expiresAt: null, reason: 'valid' }),
     listIdentifiers: async () => identifiers,
+    formsWaiting: async () => 0,
     chat: async (req) => {
       const res = await gateway.inject({ method: 'POST', url: '/internal/chat', headers: await gatewayAuth.asService('interview'), payload: req });
       if (res.statusCode !== 200) throw new Error(`gateway returned ${res.statusCode}`);

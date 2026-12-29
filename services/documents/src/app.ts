@@ -190,6 +190,19 @@ export function buildApp(deps: DocumentsDeps): FastifyInstance {
     return reply.header('content-type', row.media_type).header('content-disposition', 'attachment').send(bytes);
   });
 
+  /**
+   * For the interview, which does not close over a form the client still has to decide. A file that
+   * has been waiting to be read for longer than this got stuck, and holds nothing up.
+   */
+  app.get('/internal/cases/:caseId/waiting', { preHandler: guard.service(['interview']) }, async (req) => {
+    const { caseId } = CaseParams.parse(req.params);
+    const [rows, forms] = await Promise.all([store.list(caseId), store.formsOfCase(caseId)]);
+    const open = rows.filter((r) => r.status === 'needs_review' || (['uploaded', 'scanning', 'reading'].includes(r.status) && Date.now() - r.updated_at.getTime() < STUCK_AFTER_MS));
+    if (open.length === 0) return { waiting: 0 };
+    const record = await ports.record(caseId);
+    return { waiting: open.filter((r) => withStatus(r, forms.filter((f) => f.document_id === r.id), record).status !== 'confirmed').length };
+  });
+
   // ---- Deciding ----
 
   /** Holds a document and its case: it cannot be rejected meanwhile, nor two copies accepted at once. */
@@ -302,5 +315,6 @@ export function buildApp(deps: DocumentsDeps): FastifyInstance {
 }
 /** Less than the service client waits, so a write that starts after we gave up is refused. */
 const WRITE_WITHIN_MS = 4_500;
+const STUCK_AFTER_MS = 10 * 60_000;
 const soon = () => new Date(Date.now() + WRITE_WITHIN_MS).toISOString();
 

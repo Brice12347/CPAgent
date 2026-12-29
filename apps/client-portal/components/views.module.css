@@ -150,3 +150,12 @@
   width: 18px;
   height: 18px;
 }
+
+/* On the sky, under the closing words. */
+.forms {
+  justify-self: start;
+}
+
+.forms:focus-visible {
+  outline-color: #fff;
+}

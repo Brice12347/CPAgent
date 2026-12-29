@@ -27,6 +27,8 @@ let failFactListIn = 0;
 const kase: cases.CaseAccess = { id: CASE, tenantId: TENANT, clientUserId: CLIENT, taxYear: 2026, status: 'open' };
 let facts: cases.Fact[] = [];
 let identifiers: vault.IdentifierSummary[] = [];
+/** Tax forms the client still has to check. */
+let waiting = 0;
 let consentStatus: consent.ConsentStatus = { valid: true, consentId: randomUUID(), expiresAt: null, reason: 'valid' };
 const chats: llm.ChatRequest[] = [];
 /** Each model call takes the next scripted reply. */
@@ -62,6 +64,7 @@ const ports: InterviewPorts = {
   },
   consentStatus: async () => consentStatus,
   listIdentifiers: async () => identifiers,
+  formsWaiting: async () => waiting,
   chat: async (req) => {
     chats.push(req);
     const next = script.shift() ?? { content: 'OK.' };
@@ -665,6 +668,24 @@ describe('items the client cannot answer', () => {
         expect(texts(res).at(-1)).toBe('Thank you. Your CPA will contact you.');
       });
 
+      it('waits for tax forms the client has not checked, and says so', async () => {
+        identifiers = [savedId('ssn'), savedId('date_of_birth')];
+        waiting = 1;
+        try {
+          script = [{ content: 'Please check the tax form you added.' }];
+          const res = await post('/messages', { text: 'done' });
+          expect(JSON.stringify(chats.at(-1)!.messages[0])).toContain('1 tax form');
+          expect([kase.status, res.json().actions]).toEqual(['interviewing', []]);
+          // Turning it down is enough to finish.
+          waiting = 0;
+          script = [{ content: 'Thank you. Your CPA will contact you.' }];
+          expect((await post('/document-confirmed', { accepted: false })).json().messages.at(-1).text).toBe('Thank you. Your CPA will contact you.');
+          expect(kase.status).toBe('submitted');
+        } finally {
+          waiting = 0;
+        }
+      });
+
       it('never closes by asking for the last answer again', async () => {
         identifiers = [savedId('ssn'), savedId('date_of_birth')];
         script = Array.from({ length: 8 }, () => ({ content: 'We need to call the function now.' }));
@@ -875,6 +896,111 @@ describe('saving a private detail while a question is waiting', () => {
   });
 });
 
+describe('confirming a document', () => {
+  beforeEach(async () => {
+    await db.pool.query('DELETE FROM interview_messages');
+    await db.pool.query('DELETE FROM interview_notes');
+    facts = [];
+    identifiers = [];
+    kase.status = 'interviewing';
+    script = [{ content: 'What is your filing status?' }];
+    await post('/start');
+  });
+
+  const fromDocument = (key: string, value: string | number) => ports.recordFact(CASE, { key, value, source: { type: 'document', documentId: randomUUID(), field: 'box', confidence: 0.99 } });
+  /** Asked for the employer of the one W-2, the last thing needed before it. */
+  const askedForEmployer = async () => {
+    const all = { 'filing.status': 'single', 'taxpayer.first_name': 'Robin', 'taxpayer.last_name': 'Quill', 'taxpayer.occupation': 'Baker', 'address.street': '9 Oak Row', 'address.city': 'Salem', 'address.state': 'OR', 'address.zip': '97301', 'dependents.any': false, 'income.w2_count': 1 };
+    for (const [key, value] of Object.entries(all)) await ports.recordFact(CASE, { key, value, source: { type: 'answer', messageId: randomUUID() } });
+    script = [{ content: 'Who is your employer?' }];
+    await post('/messages', { text: 'one W-2' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  };
+
+  it('leaves a question standing that the document does not answer', async () => {
+    // Reproduces a run on the real site: the filing status was asked again after every form.
+    const before = chats.length;
+    await fromDocument('income.w2[0].wages', 40000);
+    const res = await post('/document-confirmed', { accepted: true });
+    expect([res.statusCode, chats.length - before]).toEqual([200, 0]);
+    expect(res.json().messages).toHaveLength(1);
+    expect(res.json().collected).toEqual([expect.objectContaining({ value: '$40,000.00' })]);
+  });
+
+  it('goes on when the document answered the question, without showing the event or counting it as an answer', async () => {
+    await askedForEmployer();
+    for (const [f, v] of [['employer_name', 'Acme'], ['employer_ein', '11-1111111'], ['wages', 40000], ['federal_withholding', 4000]] as const) await fromDocument(`income.w2[0].${f}`, v);
+    // Nothing the model writes on such a turn can pass for the client's words.
+    script = [{ content: '{"key":"taxpayer.occupation","value":"Cook"}Thanks.' }, { content: 'Thank you, I have your W-2. Did you earn any interest?' }];
+    const res = await post('/document-confirmed', { accepted: true });
+    expect(res.json().messages.at(-1)).toMatchObject({ role: 'agent', text: 'Thank you, I have your W-2. Did you earn any interest?' });
+    expect(res.json().messages.filter((m: { role: string }) => m.role === 'client')).toHaveLength(1);
+    expect(JSON.stringify(chats.at(-1)!.messages)).toContain('has confirmed the values of a tax form');
+    expect(facts.find((f) => f.key === 'taxpayer.occupation' && f.status === 'active')?.value).toBe('Baker');
+  });
+
+  it('goes on when the form was accepted while the agent was still writing its question', async () => {
+    const chat = ports.chat;
+    await askedForEmployer();
+    // The client accepts the form during this turn: the question was thought of before that.
+    ports.chat = async (req) => {
+      const res = await chat(req);
+      ports.chat = chat;
+      for (const [f, v] of [['employer_name', 'Acme'], ['employer_ein', '11-1111111'], ['wages', 40000], ['federal_withholding', 4000]] as const) await fromDocument(`income.w2[0].${f}`, v);
+      return res;
+    };
+    script = [{ content: 'Who is your employer, please?' }];
+    await post('/messages', { text: 'what do you need?' });
+    script = [{ content: 'Thank you, I have your W-2. Did you earn any interest?' }];
+    const res = await post('/document-confirmed', { accepted: true });
+    expect(res.json().messages.at(-1).text).toBe('Thank you, I have your W-2. Did you earn any interest?');
+  });
+
+  it('leaves the question standing when the document fills something left for the CPA', async () => {
+    await askedForEmployer();
+    script = [{ content: '{"question":"Client does not know the employer.","fact_key":"income.w2[0].employer_name"}\nWhat is the EIN?' }];
+    await post('/messages', { text: "I don't know" });
+    const before = chats.length;
+    await fromDocument('income.w2[0].employer_name', 'Acme');
+    await post('/document-confirmed', { accepted: true });
+    expect(chats.length - before).toBe(0);
+  });
+
+  it('records no count or yes or no that the model works out from the document', async () => {
+    await askedForEmployer();
+    await fromDocument('income.w2[0].employer_name', 'Acme');
+    script = [{ content: '{"key":"income.interest_count","value":"0"}Thank you.' }, { content: 'What is the EIN?' }];
+    const res = await post('/document-confirmed', { accepted: true });
+    expect(facts.some((f) => f.key === 'income.interest_count')).toBe(false);
+    expect(res.json().messages.at(-1).text).toBe('What is the EIN?');
+  });
+
+  it('still takes an answer the agent never got to, when a form is confirmed next', async () => {
+    const chat = ports.chat;
+    ports.chat = async () => {
+      throw new Error('the model is down');
+    };
+    expect((await post('/messages', { text: "I'm single and my first name is Dana" })).statusCode).toBe(500);
+    ports.chat = chat;
+    script = [{ content: '{"key":"filing.status","value":"single"}{"key":"taxpayer.first_name","value":"Dana"}\nWhat is your last name?' }];
+    await post('/document-confirmed', { accepted: true });
+    expect(facts.map((f) => f.key)).toEqual(['filing.status', 'taxpayer.first_name']);
+  });
+
+  it('asks nothing again when a form was only turned down', async () => {
+    const before = chats.length;
+    const res = await post('/document-confirmed', { accepted: false });
+    expect([res.statusCode, chats.length - before]).toEqual([200, 0]);
+  });
+
+  it('is for the client of the case only, while the interview runs', async () => {
+    expect((await post('/document-confirmed', { accepted: true }, 'other')).statusCode).toBe(404);
+    expect((await post('/document-confirmed', { accepted: true }, 'cpa')).statusCode).toBe(403);
+    kase.status = 'submitted';
+    expect((await post('/document-confirmed', { accepted: true })).json().error).toBe('interview_closed');
+  });
+});
+
 describe('asksForPrivateDetails', () => {
   it.each(['Please fill in your SSN under private details.', 'Please add the account type for your refund at the top.', 'All set. Could you fill in your date of birth at the top?', 'Please enter your SSN at the top. Thank you!'])('accepts: %s', (t) => {
     expect(asksForPrivateDetails(t)).toBe(true);
@@ -896,7 +1022,7 @@ describe('saysCannotAnswer', () => {
 
 describe('toLlmMessages', () => {
   const row = (role: 'user' | 'assistant' | 'tool', extra: object = {}) => ({
-    id: randomUUID(), role, content: 'x', tool_calls: null, tool_call_id: null, reasoning: null, visible: true, created_at: new Date(), ...extra,
+    id: randomUUID(), role, content: 'x', tool_calls: null, tool_call_id: null, reasoning: null, visible: true, asks: null, created_at: new Date(), ...extra,
   });
   const call = (id: string) => ({ id, type: 'function' as const, function: { name: 'record_fact', arguments: '{}' } });
 

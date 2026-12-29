@@ -109,7 +109,7 @@ A reply can take a minute, because of the model's rate limit. The wait shows wha
 - **Consent:** a sheet of paper with full-strength text at a comfortable measure. The signature is typed in the serif. The wording comes from counsel and is never edited here.
 - **Interview:**
   - The agent speaks in plain text at the left. The client's words sit in blue slips at the right of the conversation.
-  - The message box is docked at the bottom, and the bar shows how many answers are left.
+  - The message box is docked at the bottom, with the paperclip that leads to the tax forms. The bar shows how many answers are left.
 - **Your answers** (`components/AnswerSheet.tsx`), beside the conversation from 1000px wide:
   - A sheet of paper lists what is recorded, in groups, with the private details masked at the end. Blank lines and a count stand for what is still to come.
   - It is the client's own words for their CPA, and it says that it is not a tax form. It shows nothing worked out from the answers.
@@ -123,7 +123,18 @@ A reply can take a minute, because of the model's rate limit. The wait shows wha
   - It folds to one line, and folds by itself on phones when the client taps the message box.
   - When a new detail is needed it opens, darkens once and is announced to screen readers, wherever the page is scrolled.
   - Once everything is saved, it stops being sticky and lists the masked values.
-- **Finished:** the sky again, moving, with "That is everything" and the client's first name.
+- **Tax forms** (`components/TaxForms.tsx`, `FormCheck.tsx`, `useDocuments.ts`): the client adds a W-2, 1099-INT or 1099-DIV and checks what was read.
+  - **The way in** is a paperclip in the message box, a sentence under the interview's title, or a file dropped anywhere on the page.
+  - **One line above the message box** says how far things are: sending, reading, ready to check, could not be read, not added. It is sand only when something waits for the client, and gone when there is nothing to say. A file that was not added stays on it until the client dismisses it.
+  - **A white sheet** slides over the answers' side of the page, or rises from the foot on phones. The conversation stays where it was behind it. It shows the list of files, or one file to check. It is modal, because checking numbers against paper needs the client's whole attention.
+  - **Checking** follows the paper: each line has the box's name, the box number and the value that was read. A value that was hard to read is on sand, with the words "Hard to read. Compare it with your paper." A line can be left out, and CPAgent then asks for it in the chat. Where nobody will ask, on a form beyond the number the client gave, it says that the CPA will see it. A form without a readable employer or payer name says before the client tries that it cannot be used, and what to do instead.
+  - **One decision for the whole form.** "Nothing on this form counts until you accept it" stands beside the button.
+  - **"Have you told us about this form already?"** is asked when a form looks like something in the answers. Nothing is chosen in advance. "It is a separate form" needs a second tick, "I have two different papers", because a wrong answer counts income twice. The other form's employer or payer and amounts are always shown. If they cannot be, the question cannot be answered yet, and it says so.
+  - **What is not read** is listed under "Also on this paper", for the CPA.
+  - **Removing a file** asks once more, in place, and deletes it.
+  - Files are named by what is on them, or by when they were added. Their own names are never sent, because they often hold personal details. The client is never offered the file itself: only the CPA can open it.
+  - After the interview is submitted, the forms can be looked at from the finished screen, but not changed. Those left undecided say that the CPA will look at them. If that happens while the sheet is open, it stays open and says so. The closing screen waits until the client closes it.
+- **Finished:** the sky again, moving, with "That is everything" and the client's first name. If the client added tax forms, a quiet link opens them.
 
 ## Rules
 
@@ -138,7 +149,7 @@ A reply can take a minute, because of the model's rate limit. The wait shows wha
 
 ## Demo mode
 
-`PORTAL_DEMO=1 npm run dev -w @cpagent/client-portal`, then `/?step=landing|join|consent|interview|secure|bank|slow|finished`. Sign-in is at `/sign-in` and the welcome page at `/welcome`. `bank` has the three bank details waiting. `slow` answers like the real model at its limit: whatever is typed, the sheet fills after about a second and the reply comes after 24.
+`PORTAL_DEMO=1 npm run dev -w @cpagent/client-portal`, then `/?step=landing|join|consent|interview|secure|bank|slow|documents|finished`. Sign-in is at `/sign-in` and the welcome page at `/welcome`. `bank` has the three bank details waiting. `slow` answers like the real model at its limit: whatever is typed, the sheet fills after about a second and the reply comes after 24. `documents` has made-up tax forms: one hard to read, one that may be a copy, two alike in one file, one that could not be read and one that is done. Any file added in demo mode becomes the same 1099-DIV after six seconds.
 
 ## Working with Impeccable
 

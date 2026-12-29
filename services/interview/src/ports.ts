@@ -10,6 +10,8 @@ export type InterviewPorts = {
   recordFact(caseId: string, req: cases.RecordFactRequest): Promise<void>;
   consentStatus(caseId: string): Promise<consent.ConsentStatus>;
   listIdentifiers(caseId: string): Promise<vault.IdentifierSummary[]>;
+  /** How many tax forms the client added are being read or wait for their decision. */
+  formsWaiting(caseId: string): Promise<number>;
   chat(req: llm.ChatRequest): Promise<llm.ChatResponse>;
 };
 
@@ -36,6 +38,14 @@ export function remotePorts(client: ServiceClient): InterviewPorts {
       client.request('consent', { method: 'GET', path: `/internal/cases/${caseId}/consent-status`, schema: consent.ConsentStatus }),
     listIdentifiers: (caseId) =>
       client.request('vault', { method: 'GET', path: `/cases/${caseId}/identifiers`, schema: z.array(vault.IdentifierSummary) }),
+    async formsWaiting(caseId) {
+      try {
+        return (await client.request('documents', { method: 'GET', path: `/internal/cases/${caseId}/waiting`, schema: z.object({ waiting: z.number() }) })).waiting;
+      } catch {
+        // Not worth stopping an interview for: the CPA can still accept the forms afterwards.
+        return 0;
+      }
+    },
     chat: (req) =>
       client.request('llm-gateway', { method: 'POST', path: '/internal/chat', body: req, schema: llm.ChatResponse, timeoutMs: 90_000 }),
   };

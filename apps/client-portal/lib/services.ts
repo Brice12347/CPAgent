@@ -7,7 +7,7 @@ import { auth } from '@clerk/nextjs/server';
  * Request and response bodies carry client tax data, so nothing here logs them.
  */
 
-type ServiceName = 'identity' | 'case' | 'consent' | 'vault' | 'interview';
+type ServiceName = 'identity' | 'case' | 'consent' | 'vault' | 'interview' | 'documents';
 
 const URL_ENV: Record<ServiceName, string> = {
   identity: 'IDENTITY_URL',
@@ -15,12 +15,17 @@ const URL_ENV: Record<ServiceName, string> = {
   consent: 'CONSENT_URL',
   vault: 'VAULT_URL',
   interview: 'INTERVIEW_URL',
+  documents: 'DOCUMENTS_URL',
 };
 
 export type ServiceResult = { status: number; body: unknown };
 
 /** An interview turn waits on the model, so it gets more time than an ordinary request. */
 const TIMEOUT_MS = 120_000;
+
+/** A file on its way to the documents service. Its name is not part of it. */
+export type FileBody = { bytes: Uint8Array<ArrayBuffer>; type: string };
+const isFile = (body: unknown): body is FileBody => typeof body === 'object' && body !== null && 'bytes' in body && body.bytes instanceof Uint8Array;
 
 export async function callService(
   service: ServiceName,
@@ -36,7 +41,7 @@ export async function callService(
   if (!base) throw new Error(`${URL_ENV[service]} is not set`);
 
   const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: 'application/json' };
-  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (body !== undefined) headers['content-type'] = isFile(body) ? body.type : 'application/json';
 
   let res: Response;
   let text: string;
@@ -44,7 +49,7 @@ export async function callService(
     res = await fetch(new URL(path, base), {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isFile(body) ? body.bytes : JSON.stringify(body),
       cache: 'no-store',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

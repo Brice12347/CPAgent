@@ -9,6 +9,7 @@ type MessageRow = {
   tool_call_id: string | null;
   reasoning: string | null;
   visible: boolean;
+  asks: string | null;
   created_at: Date;
 };
 
@@ -40,11 +41,13 @@ export function createStore(pool: Pool) {
       toolCallId?: string;
       reasoning?: string | null;
       visible: boolean;
+      /** The fact an agent message asks for. */
+      asks?: string;
     }) {
       const { rows } = await db.query<{ id: string }>(
-        `INSERT INTO interview_messages (case_id, tenant_id, role, content, tool_calls, tool_call_id, reasoning, visible)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-        [m.caseId, m.tenantId, m.role, m.content, m.toolCalls ? JSON.stringify(m.toolCalls) : null, m.toolCallId ?? null, m.reasoning ?? null, m.visible],
+        `INSERT INTO interview_messages (case_id, tenant_id, role, content, tool_calls, tool_call_id, reasoning, visible, asks)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+        [m.caseId, m.tenantId, m.role, m.content, m.toolCalls ? JSON.stringify(m.toolCalls) : null, m.toolCallId ?? null, m.reasoning ?? null, m.visible, m.asks ?? null],
       );
       return rows[0]!.id;
     },
@@ -63,6 +66,12 @@ export function createStore(pool: Pool) {
         [caseId],
       );
       return rows.map((r) => ({ id: r.id, role: r.role === 'user' ? 'client' : 'agent', text: r.content!, createdAt: iso(r.created_at) }));
+    },
+
+    /** The newest message on the client's screen. */
+    async lastVisible(caseId: string) {
+      const { rows } = await pool.query<MessageRow>(`SELECT * FROM interview_messages WHERE case_id = $1 AND visible AND content IS NOT NULL AND content <> '' ORDER BY seq DESC LIMIT 1`, [caseId]);
+      return rows[0];
     },
 
     /** What the client actually typed, newest first. Hidden event messages are excluded. */

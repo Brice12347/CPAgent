@@ -14,3 +14,18 @@ For local development only, with made-up data. These work against the Clerk deve
 - **Dana's 2026 interview is submitted**, so signing in shows the finished screen. To go through the interview again, use a new test client.
 
 Made-up values that pass the checks: SSN `123-45-6789`, routing number `021000021`, any account number of 4 to 17 digits.
+
+## Test client with nothing done yet
+
+Made on 2026-12-29, to try everything from the start, uploads included.
+
+| | |
+|---|---|
+| Email | `casey+clerk_test@example.com` |
+| Name | Casey Sample |
+| Verification code | `424242` |
+| Invitation code (not used yet, valid for two weeks) | `c4wvLYJYvKHmaUYxEQf8qwhNU-edAZftv0vxi-d5VO4` |
+
+After joining, the CPA account has to open a 2026 return for Casey before the interview can start. Sample forms to upload are in `.dev/sample-forms`; run `node scripts/dev-sample-forms.ts` if they are missing.
+
+`robin+clerk_test@example.com` (Robin Sample) was used for an automatic test of the uploads and the whole interview, which is submitted. Its invitation code is used up.

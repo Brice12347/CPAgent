@@ -28,6 +28,7 @@ export type InterviewDeps = AuthDeps & {
 };
 
 const CaseParams = z.object({ caseId: z.uuid() });
+const FormDecided = z.object({ accepted: z.boolean() });
 const IdentifierSaved = vault.PutIdentifierRequest.pick({ kind: true, subject: true });
 
 export function buildApp(deps: InterviewDeps): FastifyInstance {
@@ -73,11 +74,12 @@ export function buildApp(deps: InterviewDeps): FastifyInstance {
     });
   }
 
-  /** True if the agent's last message asks for a fact the client has not answered yet. */
+  /** True if the agent's last message asks for a fact that is still missing: neither the client nor a document has given it since. */
   async function questionWaiting(caseId: string): Promise<boolean> {
-    const last = (await store.visibleMessages(caseId)).at(-1);
-    if (last?.role !== 'agent' || asksForPrivateDetails(last.text)) return false;
-    return (await loadChecklist(ports, store, caseId)).remaining.missingFacts.length > 0;
+    const last = await store.lastVisible(caseId);
+    if (last?.role !== 'assistant' || asksForPrivateDetails(last.content!)) return false;
+    const { missingFacts } = (await loadChecklist(ports, store, caseId)).remaining;
+    return last.asks === null ? missingFacts.length > 0 : missingFacts.some((m) => m.key === last.asks);
   }
 
   /**
@@ -100,7 +102,7 @@ export function buildApp(deps: InterviewDeps): FastifyInstance {
       if (current.status !== 'interviewing') throw new HttpError(409, 'interview_closed');
 
       // Saving a private detail does not answer the question on screen, so leave that question
-      // standing: a new agent turn would only ask it again.
+      // standing: a new agent turn would only ask it again. A tax form may have answered it.
       if (eventText !== null && (await questionWaiting(caseId))) {
         await auditRead(p, current, 'interview.viewed');
         return state(current);
@@ -148,6 +150,15 @@ export function buildApp(deps: InterviewDeps): FastifyInstance {
     const label = interview.IDENTIFIER_REQUIREMENTS.find((r) => r.subject === subject && (r.kind === kind || (kind === 'itin' && r.kind === 'ssn')))?.label ?? `${kind} for ${subject}`;
     const note = `(Private details: the client has saved the ${label}. You never see the value. Do not ask for it again; continue with the next item.)`;
     return turn(userPrincipal(req), CaseParams.parse(req.params).caseId, null, note);
+  });
+
+  /** The client's screen calls this when the client is done with a tax form, so the interview goes on. */
+  app.post('/cases/:caseId/interview/document-confirmed', { preHandler: guard.user(['client']) }, async (req) => {
+    const { accepted } = FormDecided.parse(req.body);
+    const turnedDown = '(The client chose not to use a tax form they had uploaded. Nothing from it is recorded. Go on with the next item still needed.)';
+    const confirmed =
+      '(The client has confirmed the values of a tax form they uploaded. They are listed under Recorded so far. Do not record them or ask for them. Thank the client in a few words and ask for the next item still needed.)';
+    return turn(userPrincipal(req), CaseParams.parse(req.params).caseId, null, accepted ? confirmed : turnedDown);
   });
 
   app.get('/cases/:caseId/interview', { preHandler: guard.user(['client', 'cpa']) }, async (req) => {

@@ -2,6 +2,7 @@ import { auth } from '@clerk/nextjs/server';
 import { Landing } from '../components/Landing.tsx';
 import { Portal } from '../components/Portal.tsx';
 import { demoView, parseDemoStep } from '../lib/demo-data.ts';
+import { startDemoDocuments } from '../lib/demo-documents.ts';
 import { isDemo } from '../lib/demo.ts';
 import { loadPortal } from '../lib/portal.ts';
 import type { PortalView } from '../lib/types.ts';
@@ -17,6 +18,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
     const step = parseDemoStep((await searchParams).step);
     if (step === 'landing') return <Landing demo />;
     view = demoView(step);
+    if (step === 'documents' && view.step === 'interview') view = { ...view, interview: startDemoDocuments() };
   } else {
     const { userId } = await auth();
     if (!userId) return <Landing demo={false} />;

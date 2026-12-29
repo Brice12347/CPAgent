@@ -282,7 +282,7 @@
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding: 7px 7px 7px 18px;
+  padding: 7px;
   border: 1px solid var(--edge);
   border-radius: 14px;
   background: var(--paper);
@@ -315,6 +315,30 @@
 /* The box's own edge shows focus, so the textarea needs no second ring. */
 .textarea:focus-visible {
   outline: none;
+}
+
+/* Leads to the tax forms. Quiet, because the message box is the main thing here. */
+.attach {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted);
+}
+
+.attach:hover {
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.attach svg {
+  width: 22px;
+  height: 22px;
 }
 
 .send {

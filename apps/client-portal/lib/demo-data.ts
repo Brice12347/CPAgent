@@ -5,8 +5,11 @@ import type { ChatMessage, ConsentText, InterviewState, PortalView, SecureAction
  * Synthetic fixtures for demo mode. Every name, number and date here is invented.
  */
 
-/** `slow` answers like the real model at its rate limit; `bank` has just been told yes to direct deposit. */
-export const DEMO_STEPS = ['landing', 'join', 'consent', 'interview', 'secure', 'bank', 'slow', 'finished'] as const;
+/**
+ * `slow` answers like the real model at its rate limit; `bank` has just been told yes to direct
+ * deposit; `documents` has tax forms in every state (lib/demo-documents.ts).
+ */
+export const DEMO_STEPS = ['landing', 'join', 'consent', 'interview', 'secure', 'bank', 'slow', 'documents', 'finished'] as const;
 export type DemoStep = (typeof DEMO_STEPS)[number];
 
 const CASE_ID = '00000000-0000-4000-8000-000000000001';
@@ -126,6 +129,8 @@ export function demoView(step: Exclude<DemoStep, 'landing'>): PortalView {
       };
     case 'slow':
       return { step: 'interview', ...base, caseId: SLOW_CASE_ID, interview: startSlow(), saved: [] };
+    case 'documents':
+      return { step: 'interview', ...base, caseId: DOCUMENTS_CASE_ID, interview: demoDocumentsState([]), saved: [SAVED_SSN, SAVED_DOB] };
     case 'finished':
       return {
         step: 'interview',
@@ -158,6 +163,17 @@ export function demoMessageReply(text: string): InterviewState {
     8,
     { collected: RECORDED, savedDetails: [SAVED_SSN] },
   );
+}
+
+// ---- An interview with tax forms ----
+
+export const DOCUMENTS_CASE_ID = '00000000-0000-4000-8000-000000000004';
+
+/** The interview beside the demo forms. `accepted` holds what came from them, `said` a reply for each form the client was done with. */
+export function demoDocumentsState(accepted: Collected, said: boolean[] = []): InterviewState {
+  const talk = [...CONVERSATION.slice(0, -1), msg('agent', 'Thank you. Do you have any other W-2 or 1099 forms for 2025? You can tell me about them, or add them as a photo or PDF.', 5)];
+  const more = said.map((yes, i) => ({ ...msg('agent', yes ? 'Thank you, I have the form you checked. Did anyone else pay you interest or dividends in 2025?' : 'All right, nothing from that form is used. Did anyone else pay you interest or dividends in 2025?', 6), id: `00000000-0000-4000-9100-${String(i).padStart(12, '0')}` }));
+  return { ...state([...talk, ...more], [], 6, { collected: [...RECORDED, ...accepted], savedDetails: [SAVED_SSN, SAVED_DOB] }), caseId: DOCUMENTS_CASE_ID };
 }
 
 // ---- A slow interview: facts are recorded at once, and the reply comes much later ----

@@ -578,6 +578,30 @@ describe('when something fails on the way', () => {
   });
 });
 
+describe('what the interview waits for', () => {
+  const waiting = async (as = 'interview') => (await t.app.inject({ url: `/internal/cases/${t.caseId}/waiting`, headers: await t.auth.asService(as) })).json();
+
+  it('counts documents being read or waiting for a decision, and no others', async () => {
+    expect(await waiting()).toEqual({ waiting: 0 });
+    const doc = await t.ready(w2());
+    expect(await waiting()).toEqual({ waiting: 1 });
+    await t.upload(samplePdf('w2', 'second'));
+    expect(await waiting()).toEqual({ waiting: 2 });
+    await review(doc);
+    expect(await waiting()).toEqual({ waiting: 1 });
+    // One that got stuck does not hold up the interview for good.
+    await t.db.pool.query(`UPDATE documents SET created_at = now() - interval '1 hour' WHERE status = 'uploaded'`);
+    // Added long ago, but tried again just now.
+    expect(await waiting()).toEqual({ waiting: 1 });
+    await t.db.pool.query(`UPDATE documents SET updated_at = now() - interval '1 hour' WHERE status = 'uploaded'`);
+    expect(await waiting()).toEqual({ waiting: 0 });
+  });
+
+  it('is for the interview service only', async () => {
+    expect((await waiting('case')).error).toBe('forbidden');
+  });
+});
+
 describe('access and files', () => {
   it('hides documents from other clients and other practices', async () => {
     const { id } = await t.ready(w2());

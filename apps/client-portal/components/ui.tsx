@@ -20,6 +20,14 @@ export function ArrowUp() {
   );
 }
 
+export function ClipIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M12.9 7.3 7.7 12.5a3.1 3.1 0 0 1-4.4-4.4l5.4-5.4a2.05 2.05 0 0 1 2.9 2.9L6.4 10.8a1 1 0 0 1-1.45-1.45l4.75-4.75" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function LockIcon() {
   return (
     <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">

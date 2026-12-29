@@ -4,18 +4,22 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { get, isSaved, mayStillBeRunning, outcomeOf, post, waitForReply, withEarlyReads } from '../lib/client.ts';
 import type { ApiResult } from '../lib/client.ts';
+import { isBusy, stripOf } from '../lib/documents.ts';
 import { fieldKey, groupAnswers, mergeSaved, rank, savedRows } from '../lib/record.ts';
 import type { IdentifierSavedResponse, InterviewState, PortalView, SavedIdentifier, SecureAction } from '../lib/types.ts';
 import { Activity } from './Activity.tsx';
 import { AgentMark } from './AgentMark.tsx';
 import { AnswerSheet } from './AnswerSheet.tsx';
+import docStyles from './documents.module.css';
 import { Finished } from './Finished.tsx';
 import styles from './interview.module.css';
 import type { ShellProps } from './Portal.tsx';
 import { SecureTray } from './SecureTray.tsx';
 import sheet from './sheet.module.css';
 import { Shell } from './Shell.tsx';
-import { ArrowUp, Headline, ui } from './ui.tsx';
+import { TaxForms } from './TaxForms.tsx';
+import { ArrowUp, ClipIcon, Headline, ui } from './ui.tsx';
+import { useDocuments } from './useDocuments.ts';
 
 type InterviewView = Extract<PortalView, { step: 'interview' }>;
 
@@ -33,6 +37,8 @@ const UNKNOWN = 'We could not check whether your last message was saved. Check y
 const STILL_WRITING = 'This reply is taking longer than usual. Your answer is saved: you can come back later and carry on from here.';
 const NO_REPLY = 'Your answer is saved, but CPAgent could not reply just now. In a minute, send any short message to carry on.';
 const REPLIED_TO_EARLIER = 'CPAgent has just replied to your earlier answer. Your last message was not sent: check it, then send it again.';
+const FORM_SAVED = 'Your form is in your answers. The interview could not continue just now: send a message to carry on.';
+const FORM_DONE = 'The interview could not continue just now: send a message to carry on.';
 const SAVED_ONLY = 'Saved. The interview could not continue just now: send a message to carry on.';
 
 /** Keeps the form's name in one piece: a plain hyphen lets "W-2" break across two lines. */
@@ -83,6 +89,21 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
   const here = useRef(true);
   const panel = useRef<HTMLDialogElement>(null);
 
+  const docs = useDocuments(view.caseId);
+  const forms = useRef<HTMLDialogElement>(null);
+  const [formsOpen, setFormsOpen] = useState(false);
+  /** True while the sheet that is open was opened during the interview: it stays, also if the interview ends meanwhile. */
+  const [sheetLive, setSheetLive] = useState(false);
+  const [shownDoc, setShownDoc] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  /** Files that failed and have been looked at: the line above the message box stops mentioning them. */
+  const [seenFailures, setSeenFailures] = useState<ReadonlySet<string>>(new Set());
+  /** What the interview has not heard yet: that the client is done with a form, and whether one was accepted. */
+  const toTell = useRef<{ accepted: boolean } | null>(null);
+  /** True while a turn runs, also between renders. */
+  const inTurn = useRef(false);
+  const strip = stripOf(docs.list, docs.sending.filter((s) => !s.problem).length, docs.sending.filter((s) => s.problem).length, seenFailures);
+
   const finished = state.actions.some((a) => a.type === 'finished');
   const secure = state.actions.filter((a): a is SecureAction => a.type === 'secure_identifier');
   const needed = secure.filter((a) => !saved.some((s) => fieldKey(s.kind, s.subject) === fieldKey(a.kind, a.subject))).sort((a, b) => rank(fieldKey(a.kind, a.subject)) - rank(fieldKey(b.kind, b.subject)));
@@ -101,10 +122,19 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
   const read = (): Promise<ApiResult<InterviewState>> => (here.current ? get<InterviewState>(`/api/cases/${view.caseId}/interview`) : Promise.resolve({ ok: false, status: 0, error: 'left' }));
 
   function begin(answered: boolean) {
+    inTurn.current = true;
     setRunning({ answered, saved: false });
     setRowsBefore(new Set(rows.map((r) => r.id)));
     setPending(true);
   }
+
+  function end() {
+    inTurn.current = false;
+    setPending(false);
+  }
+
+  /** The last answer ends the interview, so it waits for files that are still on their way. */
+  const afterFiles = <T,>(call: () => Promise<T>): Promise<T> => (latest.current.progress.remaining + latest.current.progress.identifiersRemaining <= 1 ? docs.settled().then(call) : call());
 
   /**
    * Runs one turn and shows the reply. If the answer does not come back in time, the turn usually
@@ -124,11 +154,11 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
     const res = await withEarlyReads(call, read, onState);
     if (res.ok) {
       show(res.data);
-      setPending(false);
+      end();
       return { saved: true };
     }
     const now = mayStillBeRunning(res.error) ? await waitForReply(read, onState) : null;
-    setPending(false);
+    end();
     if (!now) {
       setNotice(
         res.error === 'identifier_in_message' && res.message
@@ -159,6 +189,94 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
       here.current = false;
     };
   }, []);
+
+  // ---- Tax forms ----
+
+  /**
+   * Tells the interview that the client is done with a form, once no turn is running. It does not
+   * end while a form waits, so it hears about forms that were turned down as well. Only the notice
+   * is ever sent again: the decision itself went to the documents service.
+   */
+  async function tellInterview() {
+    const news = toTell.current;
+    if (!news || inTurn.current || latest.current.actions.some((a) => a.type === 'finished')) return;
+    toTell.current = null;
+    setNotice(null);
+    const res = await turn(() => post<InterviewState>(`/api/cases/${view.caseId}/interview/document-confirmed`, news));
+    // Refused because another turn was running, which is over now: it may not have seen the form.
+    if (res.error === 'turn_in_progress' && !latest.current.replying) {
+      note(news.accepted);
+      return tellInterview();
+    }
+    if (res.error === 'interview_closed') return refresh();
+    if (!res.saved && res.error !== 'unauthenticated' && res.error !== 'network') setNotice(news.accepted ? FORM_SAVED : FORM_DONE);
+  }
+  const note = (accepted: boolean) => (toTell.current = { accepted: accepted || (toTell.current?.accepted ?? false) });
+
+  /** Reads the interview outside a turn, for example to show what a form has just added. */
+  async function refresh() {
+    if (inTurn.current) return;
+    const res = await read();
+    if (res.ok && !inTurn.current) show(res.data);
+  }
+
+  function onDecided(accepted: boolean, more: boolean) {
+    note(accepted);
+    // With other forms of the file still to decide, only the answers on the page are brought up to date.
+    void (more ? refresh() : tellInterview());
+  }
+
+  // With every question answered, the interview only waits for tax forms. Once none is left, however
+  // that came about (decided, removed, or a file that failed while the page was closed), it hears so.
+  const nothingWaits = docs.loaded && docs.list.length > 0 && docs.sending.every((f) => f.problem) && !docs.list.some((d) => isBusy(d) || d.status === 'needs_review');
+  useEffect(() => {
+    if (!nothingWaits || latest.current.progress.remaining + latest.current.progress.identifiersRemaining > 0) return;
+    note(false);
+    if (!forms.current?.open) void tellInterview();
+  }, [docs.list, nothingWaits]);
+
+  // A form decided while CPAgent was writing: the interview hears of it as soon as that turn is over.
+  useEffect(() => {
+    inTurn.current = pending;
+    if (!pending && !forms.current?.open) void tellInterview();
+  }, [pending]);
+
+  function openForms(id: string | null) {
+    setShownDoc(id);
+    setSeenFailures(new Set(docs.list.filter((d) => d.status === 'failed' || d.status === 'rejected').map((d) => d.id)));
+    setFormsOpen(true);
+    setSheetLive(!finished);
+    // A file that has been in the works for long may be done by now.
+    if (docs.stalled) docs.restart();
+    if (!forms.current?.open) forms.current?.showModal();
+  }
+
+  // Files can be dropped anywhere on the page.
+  useEffect(() => {
+    if (finished) return;
+    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false;
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDragging(true);
+    };
+    const leave = (e: DragEvent) => !e.relatedTarget && setDragging(false);
+    const drop = (e: DragEvent) => {
+      setDragging(false);
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      openForms(null);
+      void docs.add([...(e.dataTransfer?.files ?? [])]);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  });
 
   // The panel belongs to small screens: close it if the window grows and the sheet is beside the chat.
   useEffect(() => {
@@ -197,13 +315,13 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: reduce || count === view.interview.messages.length ? 'auto' : 'smooth' });
   }, [count, outgoing, pending, view.interview.messages.length]);
 
-  // The private details take their own space at the top, so the page grows when they open. Someone
+  // The private details and the line about tax forms take their own space, so the page grows when they open. Someone
   // reading the newest message stays there; someone who scrolled up is left where they are.
   useEffect(() => {
     const page = document.documentElement;
     const fromBottom = page.scrollHeight - window.innerHeight - window.scrollY;
     if (fromBottom < 400 || Date.now() - newestAt.current < 1000) window.scrollTo({ top: page.scrollHeight });
-  }, [trayOpen, needed.length]);
+  }, [trayOpen, needed.length, strip !== null]);
 
   // The composer grows with its text, up to a limit.
   useLayoutEffect(() => {
@@ -220,7 +338,7 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
     setNotice(null);
     setOutgoing(text);
     setDraft('');
-    const res = await turn(() => post<InterviewState>(`/api/cases/${view.caseId}/interview/messages`, { text }), text);
+    const res = await turn(() => afterFiles(() => post<InterviewState>(`/api/cases/${view.caseId}/interview/messages`, { text })), text);
     setOutgoing(null);
     // Not saved: give the text back so it can be edited and sent again, unless it holds an identifier: that is
     // dropped rather than left on screen.
@@ -243,8 +361,8 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
     // Counted before any early read can show the reply.
     const before = latest.current.messages.length;
     begin(false);
-    const res = await withEarlyReads(() => post<IdentifierSavedResponse>(`/api/cases/${view.caseId}/identifiers`, { kind, subject: action.subject, value }), read, show);
-    setPending(false);
+    const res = await withEarlyReads(() => afterFiles(() => post<IdentifierSavedResponse>(`/api/cases/${view.caseId}/identifiers`, { kind, subject: action.subject, value })), read, show);
+    end();
     const key = fieldKey(kind, action.subject);
     if (!res.ok) {
       if (!mayStillBeRunning(res.error)) return SECURE_ERRORS[res.error] ?? 'This was not saved. Try again in a minute.';
@@ -280,7 +398,42 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
     await turn(() => post<InterviewState>(`/api/cases/${view.caseId}/interview/identifier-saved`, { kind, subject }));
   }
 
-  if (finished) return <Finished shell={shell} name={view.name} />;
+  const taxForms = (
+    <TaxForms
+      dialog={forms}
+      isOpen={formsOpen}
+      docs={docs}
+      taxYear={view.taxYear}
+      collected={state.collected ?? []}
+      readOnly={finished}
+      justClosed={finished && sheetLive}
+      dragging={dragging}
+      shownId={shownDoc}
+      onShow={setShownDoc}
+      onDecided={onDecided}
+      onRemoved={() => {
+        note(false);
+        void tellInterview();
+      }}
+      onRefresh={refresh}
+      onClose={() => {
+        setFormsOpen(false);
+        setSheetLive(false);
+        void tellInterview();
+      }}
+    />
+  );
+
+  // While the client is in the sheet, it is not taken away: the closing screen waits until they close it.
+  if (finished && !sheetLive) {
+    return (
+      <Finished shell={shell} name={view.name} onForms={docs.list.some((d) => d.status !== 'rejected') ? () => openForms(null) : undefined}>
+        {taxForms}
+      </Finished>
+    );
+  }
+
+  const ready = docs.list.filter((d) => d.status === 'needs_review');
 
   const left = state.progress.remaining + state.progress.identifiersRemaining;
   const progress = left === 0 ? 'Almost done' : `${left} ${left === 1 ? 'answer' : 'answers'} to go`;
@@ -312,6 +465,13 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
             <div className={styles.intro}>
               <Headline>Your {view.taxYear} tax interview</Headline>
               <p>Answer in your own words. Your progress is saved, so you can stop and come back at any time.</p>
+              <p>
+                Have a W-2, 1099-INT or 1099-DIV at hand? You can{' '}
+                <button type="button" className={`${docStyles.link} ${docStyles.inText}`} onClick={() => openForms(null)}>
+                  add it as a photo or PDF
+                </button>{' '}
+                instead of typing its numbers.
+              </p>
             </div>
 
             <div className={styles.log} role="log" aria-live="polite" aria-relevant="additions" aria-label="Interview">
@@ -349,7 +509,20 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
                   {notice}
                 </p>
               ) : null}
+              <div role="status">
+                {strip && !finished ? (
+                  <div className={docStyles.strip} data-waiting={strip.waiting ? '' : undefined}>
+                    <span>{strip.text}</span>
+                    <button type="button" className={docStyles.link} onClick={() => openForms(ready.length === 1 && strip.action !== 'Show' ? ready[0]!.id : null)}>
+                      {strip.action}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
               <form className={styles.composer} onSubmit={send}>
+                <button type="button" className={styles.attach} onClick={() => openForms(null)} aria-label="Your tax forms" aria-haspopup="dialog" title="Add a tax form">
+                  <ClipIcon />
+                </button>
                 <label htmlFor="reply" className={ui.visuallyHidden}>
                   Your reply
                 </label>
@@ -392,6 +565,9 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
         </button>
         {panelOpen ? <AnswerSheet {...answers} titleId="panel-title" /> : null}
       </dialog>
+
+      {taxForms}
+      {dragging && !formsOpen ? <div className={docStyles.drop}>Drop your tax form here</div> : null}
     </Shell>
   );
 }

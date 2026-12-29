@@ -5,10 +5,13 @@
 
 import type { InterviewState } from './types.ts';
 
-export type ApiResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; error: string; message?: string };
+export type ApiResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; error: string; message?: string; /** The whole answer, for errors that carry more than a code. */ body?: unknown };
 
 export const post = <T>(path: string, body: unknown): Promise<ApiResult<T>> =>
   request<T>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+/** Sends a file as it is, without its name: names often hold personal details. */
+export const upload = <T>(path: string, file: Blob): Promise<ApiResult<T>> => request<T>(path, { method: 'POST', headers: { 'content-type': file.type }, body: file });
 
 export const get = <T>(path: string): Promise<ApiResult<T>> => request<T>(path, { method: 'GET' });
 
@@ -32,6 +35,7 @@ async function request<T>(path: string, init: RequestInit): Promise<ApiResult<T>
     status: res.status,
     error: typeof err.error === 'string' ? err.error : 'request_failed',
     message: typeof err.message === 'string' ? err.message : undefined,
+    body: data,
   };
 }
 

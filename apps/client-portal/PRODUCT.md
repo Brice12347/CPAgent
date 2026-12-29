@@ -31,7 +31,7 @@ A conversation instead of a questionnaire, tied to a real CPA the client already
 ## Capabilities and Constraints
 
 - Covers W-2 wages, interest, dividends and the standard deduction. Anything else is noted for the CPA.
-- Document upload is not built yet. Do not mention it as available.
+- The client can add a W-2, 1099-INT or 1099-DIV (PDF, PNG or JPEG) and check what was read. Until Azure is set up, only made-up sample files are recognised.
 - The agent never gives tax advice, recommends a position, or estimates a refund or an amount owed. Neither may the interface.
 - No claims about refunds, certifications or security guarantees.
 - The Section 7216 consent wording comes from counsel and is never edited in the interface.

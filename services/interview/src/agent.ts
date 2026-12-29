@@ -83,7 +83,11 @@ async function sourceMessage(store: Store, caseId: string, type: interview.FactT
  * must say they do not know, and the key must belong to the topic that was next when they wrote it.
  * Otherwise the item stays needed and is asked about again.
  */
-type Deferrable = { topic: string | null };
+type Deferrable = {
+  topic: string | null;
+  /** False when the turn began with an event, such as a saved private detail, and nothing the client typed is unanswered. */
+  spoke: boolean;
+};
 
 async function executeTool(ctx: TurnContext, call: llm.ToolCall, deferrable: Deferrable): Promise<ToolOutcome> {
   const { store, ports, caseAccess, write } = ctx;
@@ -102,6 +106,8 @@ async function executeTool(ctx: TurnContext, call: llm.ToolCall, deferrable: Def
       if (current && JSON.stringify(current.value) === JSON.stringify(parsed.value)) {
         return { result: `Already recorded: ${key}. Do not record it again. Record what is new in the client's latest message, or write your reply.`, repeat: true };
       }
+      // Without new words from the client, a count or a yes or no could only be the model's own idea.
+      if (!deferrable.spoke && !VERBATIM.has(def.type)) return { result: 'Error: the client typed nothing in this turn. Record nothing, and ask them.' };
       const messageId = await sourceMessage(store, caseId, def.type, parsed.value);
       if (!messageId) {
         return { result: 'Error: the client has not stated this value. Record only what the client typed, exactly; ask them if needed.' };
@@ -271,18 +277,20 @@ export async function runAgent(ctx: TurnContext): Promise<{ finished: boolean }>
   let replyOnly = false;
   let deferrable: Deferrable | null = null;
   for (let step = 0; step < MAX_STEPS; step++) {
-    const { facts, remaining, notes, complete: wasComplete } = await loadChecklist(ports, store, caseAccess.id);
+    const { facts, remaining, notes, waiting, complete: wasComplete } = await loadChecklist(ports, store, caseAccess.id);
     const rows = await store.history(caseAccess.id);
     if (!deferrable) {
       // Fixed at the start of the turn, so one "I don't know" cannot clear topic after topic.
       const latest = rows.findLast((r) => r.role === 'user');
       const next = remaining.missingFacts[0];
-      deferrable = { topic: next && latest?.visible && saysCannotAnswer(latest.content ?? '') ? topicOf(next.key) : null };
+      const answered = rows.findLastIndex((r) => r.role === 'assistant' && r.content !== null);
+      const spoke = rows.slice(answered + 1).some((r) => r.role === 'user' && r.visible);
+      deferrable = { spoke, topic: next && latest?.visible && saysCannotAnswer(latest.content ?? '') ? topicOf(next.key) : null };
     }
     const greeted = rows.some((r) => r.role === 'assistant' && r.content);
     // Before the client has said anything there is nothing to record, so the model gets no tools.
     const clientHasSpoken = rows.some((r) => r.role === 'user');
-    const system = systemPrompt({ taxYear: caseAccess.taxYear, facts, remaining, notes, greeted, replyOnly, written: written && clientHasSpoken });
+    const system = systemPrompt({ taxYear: caseAccess.taxYear, facts, remaining, notes, waiting, greeted, replyOnly, written: written && clientHasSpoken });
     const history = toLlmMessages(rows);
     const messages: llm.LlmMessage[] = [{ role: 'system', content: system }, ...history];
     if (history.length === 0) messages.push({ role: 'user', content: '(The client has opened the interview.)' });
@@ -332,13 +340,15 @@ export async function runAgent(ctx: TurnContext): Promise<{ finished: boolean }>
     }
     await write(AGENT, 'interview.message_added', { role: 'assistant', toolCalls: calls.length, garbled }, (db) =>
       // Text that came with calls is held back until the calls have worked.
-      store.addMessage(db, { ...base, role: 'assistant', content: calls.length > 0 ? null : content, toolCalls: calls, reasoning: calls.length > 0 ? (res.message.reasoning?.slice(0, llm.MAX_REASONING) ?? null) : null, visible: true }),
+      store.addMessage(db, { ...base, role: 'assistant', content: calls.length > 0 ? null : content, toolCalls: calls, reasoning: calls.length > 0 ? (res.message.reasoning?.slice(0, llm.MAX_REASONING) ?? null) : null, visible: true, asks: remaining.missingFacts[0]?.key }),
     );
     if (calls.length === 0) return { finished: await finishIfComplete(ports, store, caseAccess.id) };
 
     let anyError = false;
     let nothingNew = true;
     let anyRepeat = false;
+    /** Facts this response recorded or left to the CPA: its reply asks for something after them. */
+    const settled = new Set<string>();
     for (const call of calls) {
       let outcome: ToolOutcome;
       try {
@@ -349,6 +359,8 @@ export async function runAgent(ctx: TurnContext): Promise<{ finished: boolean }>
       anyError ||= outcome.result.startsWith('Error');
       nothingNew &&= outcome.repeat === true;
       anyRepeat ||= outcome.repeat === true;
+      const args = parseArgs(call.function.arguments);
+      if (!outcome.result.startsWith('Error')) settled.add(str(args?.['key'] ?? args?.['fact_key']));
       await write(AGENT, 'interview.message_added', { role: 'tool', tool: call.function.name }, (db) =>
         store.addMessage(db, { ...base, role: 'tool', content: outcome.result, toolCallId: call.id, visible: false }),
       );
@@ -361,11 +373,11 @@ export async function runAgent(ctx: TurnContext): Promise<{ finished: boolean }>
     const now = await loadChecklist(ports, store, caseAccess.id);
     const newFacts = now.remaining.missingFacts.some((m) => !remaining.missingFacts.some((o) => o.key === m.key));
     const newDetails = now.remaining.missingIdentifiers.some((m) => !remaining.missingIdentifiers.some((o) => o.kind === m.kind && o.subject === m.subject));
-    const outdated = (now.complete && !wasComplete) || newFacts || newDetails;
+    const outdated = (now.complete && !wasComplete) || newFacts || newDetails || (now.waiting > 0 && waiting === 0);
     const latest = rows.findLast((row) => row.role === 'user');
     const correctionMissing = nothingNew || (anyRepeat && CORRECTING.test(latest?.content ?? ''));
     if (content !== null && !anyError && !outdated && (!correctionMissing || replyOnly)) {
-      await write(AGENT, 'interview.message_added', { role: 'assistant', toolCalls: 0 }, (db) => store.addMessage(db, { ...base, role: 'assistant', content, visible: true }));
+      await write(AGENT, 'interview.message_added', { role: 'assistant', toolCalls: 0 }, (db) => store.addMessage(db, { ...base, role: 'assistant', content, visible: true, asks: remaining.missingFacts.find((m) => !settled.has(m.key))?.key }));
       return { finished: await finishIfComplete(ports, store, caseAccess.id) };
     }
     // Next comes the reply, unless a call failed or more facts are waiting: then the model gets its
