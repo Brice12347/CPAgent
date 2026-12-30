@@ -25,7 +25,19 @@ Made-up values that pass the checks: SSN `123-45-6789`, routing number `02100002
 
 If a password is asked for, choose "Use another method" and then the email code. Use another browser than the one for the client: in one browser, the second sign-in signs out the first.
 
-## Casey, the newest test client
+## Morgan, the newest test client
+
+Made on 2026-12-30. Joined, with an open 2026 return. Nothing is signed or answered yet, so signing in starts at the consent.
+
+| | |
+|---|---|
+| Site | http://localhost:3000 |
+| Email | `morgan+clerk_test@example.com` |
+| Name | Morgan Sample |
+| Password | `Morgan-Kite-7482-Harbor` |
+| Verification code | `424242` |
+
+## Casey
 
 Made on 2026-12-29. The interview is submitted and waits for the CPA's review.
 
