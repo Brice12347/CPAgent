@@ -93,10 +93,22 @@ step('client answers and the agent replies', replied, 200);
 assert.ok(replied.json.messages.at(-1).role === 'agent', 'no agent reply');
 step('CPA reads the interview notes', await call('interview', 'GET', `/cases/${caseId}/interview/notes`, cpa), 200);
 
+const messageId = randomUUID();
+step('CPA writes to the client (messaging calls case)', await call('messaging', 'POST', `/cases/${caseId}/messages`, cpa, { id: messageId, text: 'Do you have one more W-2?' }), 201);
+step('an SSN in a message is refused', await call('messaging', 'POST', `/cases/${caseId}/messages`, client, { id: randomUUID(), text: 'my ssn is 123-45-6789' }), 400);
+const waiting = await call('messaging', 'GET', '/messages/unread', client);
+step('the client has a message waiting', waiting, 200);
+assert.deepEqual(waiting.json, [{ caseId, count: 1 }]);
+const thread = await call('messaging', 'GET', `/cases/${caseId}/messages`, client);
+step('client reads it', thread, 200);
+assert.equal(thread.json[0].text, 'Do you have one more W-2?');
+step('client marks it as read', await call('messaging', 'POST', `/cases/${caseId}/messages/read`, client, { upTo: messageId }), 200);
+assert.deepEqual((await call('messaging', 'GET', '/messages/unread', client)).json, []);
+
 const events = await call('audit', 'GET', `/events?caseId=${caseId}`, cpa);
 step('CPA reads the audit log for the case', events, 200);
 const actions = (events.json as Array<{ action: string }>).map((e) => e.action);
-for (const a of ['case.created', 'consent.signed', 'case.status_changed', 'vault.identifier_stored', 'case.fact_recorded', 'vault.identifier_revealed', 'llm.completion', 'interview.message_added']) {
+for (const a of ['case.created', 'consent.signed', 'case.status_changed', 'vault.identifier_stored', 'case.fact_recorded', 'vault.identifier_revealed', 'llm.completion', 'interview.message_added', 'messaging.message_sent', 'messaging.thread_viewed', 'messaging.marked_read']) {
   assert.ok(actions.includes(a), `audit log is missing ${a}`);
 }
 assert.ok(!JSON.stringify(events.json).includes('6789'), 'audit log contains identifier digits');

@@ -81,6 +81,18 @@
 .table td.act {
   text-align: right;
 }
+/* Sand: it waits for the CPA. */
+.unread {
+  display: block;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--sand-line);
+  border-radius: var(--radius);
+  background: var(--sand);
+  color: var(--sand-ink);
+  font-weight: 600;
+}
 
 .inline {
   display: inline-flex;
@@ -186,6 +198,9 @@
 }
 
 @media (pointer: coarse) {
+  .unread {
+    padding-block: 10px;
+  }
   a.who {
     display: inline-flex;
     align-items: center;

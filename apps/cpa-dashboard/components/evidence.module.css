@@ -82,6 +82,19 @@
   background: var(--mine);
 }
 
+/* ---- Messages ---- */
+
+.messages {
+  display: grid;
+  gap: 16px;
+}
+.write {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
 /* ---- Tax forms ---- */
 
 .paper {

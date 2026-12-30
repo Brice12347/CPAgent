@@ -22,10 +22,10 @@ export type Shown = { evidence: Evidence; n: number } | null;
 
 /**
  * One return. The record is on the left: what needs attention, the answers, the private details.
- * The evidence is on the right: the conversation and the tax forms. Every source on the left leads
+ * The evidence is on the right: the conversation and the tax forms, with the messages to the client. Every source on the left leads
  * to its place on the right.
  */
-export function CaseView({ file, now }: { file: CaseFile; now: string }) {
+export function CaseView({ file, showMessages, now }: { file: CaseFile; /** The CPA came for the messages. */ showMessages: boolean; now: string }) {
   const { case: kase, client, interview, facts, documents } = file;
   const [shown, setShown] = useState<Shown>(null);
   /** The answer that is open for changing, by key. */
@@ -92,7 +92,7 @@ export function CaseView({ file, now }: { file: CaseFile; now: string }) {
         <a href="#private">Private details</a>
         <a href="#consent">Consent</a>
         <a href="#evidence" className={styles.below}>
-          Conversation and tax forms
+          Conversation, tax forms and messages
         </a>
         {kase.status === 'open' || kase.status === 'interviewing' ? null : <Link href={`/cases/${kase.id}/summary`}>Detailed summary to read or print</Link>}
       </nav>
@@ -117,7 +117,7 @@ export function CaseView({ file, now }: { file: CaseFile; now: string }) {
           <ConsentCard consents={file.consents} active={file.consentText} now={now} />
         </div>
 
-        <EvidencePanel caseFile={file} collected={collected} shown={shown} readOnly={readOnly} clientName={name} onBack={() => cameFrom.current?.focus()} />
+        <EvidencePanel caseFile={file} startWithMessages={showMessages} collected={collected} shown={shown} readOnly={readOnly} clientName={name} onBack={() => cameFrom.current?.focus()} />
       </div>
     </div>
   );

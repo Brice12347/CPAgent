@@ -12,7 +12,7 @@ import type { ChatMessage, ConsentText, InterviewState, PortalView, SecureAction
 export const DEMO_STEPS = ['landing', 'join', 'consent', 'interview', 'secure', 'bank', 'slow', 'documents', 'finished'] as const;
 export type DemoStep = (typeof DEMO_STEPS)[number];
 
-const CASE_ID = '00000000-0000-4000-8000-000000000001';
+export const CASE_ID = '00000000-0000-4000-8000-000000000001';
 const NAME = 'Dana Whitfield';
 const BANK_REPLY = 'Thank you. Please add the routing number, account type and account number in the private details at the top of the page.';
 const TAX_YEAR = 2025;
@@ -100,7 +100,7 @@ export const DEMO_CONSENT_TEXT: ConsentText = {
 };
 
 export function demoView(step: Exclude<DemoStep, 'landing'>): PortalView {
-  const base = { name: NAME, caseId: CASE_ID, taxYear: TAX_YEAR };
+  const base = { name: NAME, caseId: CASE_ID, taxYear: TAX_YEAR, returns: [{ caseId: CASE_ID, taxYear: TAX_YEAR }] };
   switch (step) {
     case 'join':
       return { step: 'join' };
@@ -128,9 +128,9 @@ export function demoView(step: Exclude<DemoStep, 'landing'>): PortalView {
         saved: [],
       };
     case 'slow':
-      return { step: 'interview', ...base, caseId: SLOW_CASE_ID, interview: startSlow(), saved: [] };
+      return { step: 'interview', ...base, caseId: SLOW_CASE_ID, returns: [{ caseId: SLOW_CASE_ID, taxYear: TAX_YEAR }], interview: startSlow(), saved: [] };
     case 'documents':
-      return { step: 'interview', ...base, caseId: DOCUMENTS_CASE_ID, interview: demoDocumentsState([]), saved: [SAVED_SSN, SAVED_DOB] };
+      return { step: 'interview', ...base, caseId: DOCUMENTS_CASE_ID, returns: [{ caseId: DOCUMENTS_CASE_ID, taxYear: TAX_YEAR }, { caseId: EARLIER_CASE_ID, taxYear: TAX_YEAR - 1 }], interview: demoDocumentsState([]), saved: [SAVED_SSN, SAVED_DOB] };
     case 'finished':
       return {
         step: 'interview',
@@ -178,6 +178,8 @@ export function demoDocumentsState(accepted: Collected, said: boolean[] = []): I
 
 // ---- A slow interview: facts are recorded at once, and the reply comes much later ----
 
+/** An earlier return of the same client, which only has messages. */
+export const EARLIER_CASE_ID = '00000000-0000-4000-8000-000000000005';
 export const SLOW_CASE_ID = '00000000-0000-4000-8000-000000000003';
 const RECORD_AFTER_MS = 1_200;
 const REPLY_AFTER_MS = 24_000;

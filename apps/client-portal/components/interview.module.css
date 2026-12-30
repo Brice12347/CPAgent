@@ -50,10 +50,21 @@
   }
 }
 
+/* A phone's bar has no room for the noun. Screen readers still hear it. */
+@media (max-width: 560px) {
+  .noun {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
 .progress {
   font-size: 16px;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  white-space: pre;
 }
 
 .column {

@@ -11,7 +11,7 @@ import { NotLoaded, Problem, When, focusOn, ui, useOpener } from './ui.tsx';
 import { useSend } from './useSend.ts';
 
 export function ClientList({ overview, portalUrl, now }: { overview: Overview; portalUrl: string | null; now: string }) {
-  const { clients, invitations, cases, consentText } = overview;
+  const { clients, invitations, cases, unread, consentText } = overview;
   const [inviting, setInviting] = useState(false);
   /** A code is on the page. It cannot be shown again, so nothing may take it away without asking. */
   const [holding, setHolding] = useState(false);
@@ -19,7 +19,7 @@ export function ClientList({ overview, portalUrl, now }: { overview: Overview; p
   const opener = useRef<HTMLButtonElement>(null);
   const today = new Date(now);
   // Without the clients or the returns, a list would say wrong things: that someone has no return, for example.
-  const groups = clients.ok && cases.ok ? groupClients(clients.data, cases.data, invitations.ok ? invitations.data : [], today) : [];
+  const groups = clients.ok && cases.ok ? groupClients(clients.data, cases.data, invitations.ok ? invitations.data : [], unread.ok ? unread.data : [], today) : [];
 
   return (
     <div className={styles.page}>
@@ -59,6 +59,7 @@ export function ClientList({ overview, portalUrl, now }: { overview: Overview; p
       {!clients.ok ? <NotLoaded what="Your clients" error={clients.error} /> : null}
       {!cases.ok ? <NotLoaded what="The returns" error={cases.error} /> : null}
       {!invitations.ok ? <NotLoaded what="Your invitations" error={invitations.error} /> : null}
+      {!unread.ok ? <NotLoaded what="New messages" error={unread.error} /> : null}
 
       {clients.ok && cases.ok && groups.length === 0 ? (
         <div className={ui.paper}>
@@ -119,6 +120,12 @@ function Row({ row, today }: { row: ClientRow; today: Date }) {
         <span className={ui.muted}>
           {row.since.word} <When iso={row.since.at} />
         </span>
+        {action.type === 'open' && row.unread > 0 ? (
+          <Link href={`/cases/${action.caseId}?show=messages#evidence`} className={styles.unread} prefetch={false}>
+            {row.unread} new {row.unread === 1 ? 'message' : 'messages'}
+            <span className={ui.visuallyHidden}> from {row.name}</span>
+          </Link>
+        ) : null}
       </td>
       <td className={styles.act}>
         {action.type === 'open' ? (

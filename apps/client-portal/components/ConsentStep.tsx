@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { post } from '../lib/client.ts';
-import type { ConsentText } from '../lib/types.ts';
+import type { ClientReturn, ConsentText } from '../lib/types.ts';
+import { Messages, useClientMessages } from './Messages.tsx';
 import type { ShellProps } from './Portal.tsx';
 import { Shell } from './Shell.tsx';
 import { CheckIcon, Headline, ui } from './ui.tsx';
@@ -19,9 +20,10 @@ const ERRORS: Record<string, string> = {
   unauthenticated: 'Your session has ended. Sign in again.',
 };
 
-type Props = { shell: ShellProps; demo: boolean; caseId: string; name: string; text: ConsentText; onDone: () => void };
+type Props = { shell: ShellProps; demo: boolean; caseId: string; returns: ClientReturn[]; name: string; text: ConsentText; onDone: () => void };
 
-export function ConsentStep({ shell, caseId, name, text, onDone }: Props) {
+export function ConsentStep({ shell, caseId, returns, name, text, onDone }: Props) {
+  const messages = useClientMessages(returns);
   const [taxpayerName, setTaxpayerName] = useState(name);
   const [signature, setSignature] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,7 +51,7 @@ export function ConsentStep({ shell, caseId, name, text, onDone }: Props) {
   }
 
   return (
-    <Shell {...shell}>
+    <Shell {...shell} status={<Messages messages={messages} />}>
       <div className={styles.top}>
         <div className={styles.intro}>
           <Headline>Before we begin</Headline>

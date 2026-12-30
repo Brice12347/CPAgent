@@ -162,6 +162,7 @@ Sources: Clerk's security page and DPA, as summarized by search on 2026-12-26. T
 5. What retention and deletion policy satisfies the Safeguards Rule's two-year disposal rule and the firms' own retention duties?
 6. Is a typed-name electronic signature (with the date, IP address and the exact text version recorded) enough for a Section 7216 consent?
 7. For a married-filing-jointly return, must each spouse sign their own consent?
+8. May the CPA and the client write to each other in CPAgent before the client has signed the Section 7216 consent? Today they can, so that a client can ask about the consent itself. The messages go to no outside vendor and no AI model, but CPAgent stores them.
 
 ## Sources
 

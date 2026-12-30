@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Phase 1 (foundation) is built: the identity, audit, case, vault and consent services, the shared packages, Terraform for Azure, and CI. It has not been deployed to Azure yet. See the phases in `docs/PLAN.md`.
+Phases 1 to 4 are built, and the first part of Phase 5: messages between the CPA and the client. The live view of an interview and stepping in are not built. Nothing has been deployed to Azure yet. See the phases in `docs/PLAN.md`.
 
 - `docs/PLAN.md` holds the tech stack, the modules, the MVP scope and the phases.
 - `docs/COMPLIANCE.md` holds the compliance research and the open questions for counsel.
@@ -24,8 +24,8 @@ Node 26 runs the TypeScript sources directly, so there is no build step. Tests n
 npm install
 npm run db:up                  # local Postgres on localhost:5433 (docker compose)
 npm run setup:dev              # one time: writes services/*/.env and .dev/ (--auth=clerk for the Clerk dev instance)
-npm run dev                    # run every service with restart on change (ports 4101-4111)
-node scripts/dev-add-documents.ts --service=summary   # or tax-engine, or forms: adds a newer service to an older local setup; only adds, never replaces keys
+npm run dev                    # run every service with restart on change (ports 4101-4112)
+node scripts/dev-add-documents.ts --service=messaging   # or summary, tax-engine, or forms: adds a newer service to an older local setup; only adds, never replaces keys
 node scripts/dev-sample-forms.ts   # made-up tax forms to upload, in .dev/sample-forms (the stand-in reader knows only these)
 node scripts/smoke.ts          # end-to-end flow against running services; needs a fresh database
 npm run typecheck              # tsc over the whole repository
@@ -79,6 +79,9 @@ Deployment steps are in `docs/setup/azure-deploy.md`. Clerk setup is in `docs/se
   - What stays blank is always listed with the reason. Text is never cut off or partly filled in.
   - A new version of an IRS form needs its field map checked by eye: write each line's number into its own field and look at the page.
 - **Summary.** `services/summary` puts the detailed summary together from recorded data by fixed rules, when it is asked for. No model writes any of it, and it is not stored.
+- **Messages.** `services/messaging` holds the messages between the CPA and the client, one thread per return. They are apart from the interview: no other service may read them, so they never reach the AI model.
+  - Both apps use the same hook, routes and demo data from `packages/web-kit` (`useMessages.ts`, `message-routes.ts`, `demo-messages.ts`).
+  - The pages ask every 15 or 60 seconds how many messages are unread. That count holds no words and is not audited. Reading a thread always is.
 - **TypeScript rules** (required by Node type stripping, enforced by `erasableSyntaxOnly`):
   - No enums, namespaces or constructor parameter properties.
   - Import local files with the `.ts` extension.

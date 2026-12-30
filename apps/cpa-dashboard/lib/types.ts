@@ -1,4 +1,4 @@
-import type { cases, consent, documents, forms, identity, interview, summary, tax, vault } from '@cpagent/contracts';
+import type { cases, consent, documents, forms, identity, interview, messaging, summary, tax, vault } from '@cpagent/contracts';
 import type { DocumentEntry, Evidence, Part } from '@cpagent/findings/types.ts';
 
 export type Case = cases.Case;
@@ -21,6 +21,7 @@ export type Summary = summary.CaseSummary;
 export type TaxLine = tax.TaxLine;
 export type CaseForms = forms.CaseForms;
 export type Identifier = vault.IdentifierSummary;
+export type Unread = messaging.Unread;
 
 export type { DocumentEntry, Evidence, Part };
 
@@ -28,6 +29,8 @@ export type Overview = {
   clients: Part<Client[]>;
   invitations: Part<Invitation[]>;
   cases: Part<Case[]>;
+  /** How many messages from clients the CPA has not read, by return. */
+  unread: Part<Unread[]>;
   /** The active consent wording, or null when none has been published. */
   consentText: Part<ConsentText | null>;
 };

@@ -6,3 +6,4 @@ CREATE DATABASE cpagent_vault;
 CREATE DATABASE cpagent_consent;
 CREATE DATABASE cpagent_interview;
 CREATE DATABASE cpagent_documents;
+CREATE DATABASE cpagent_messaging;

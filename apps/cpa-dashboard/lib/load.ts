@@ -1,10 +1,11 @@
 import { auth } from '@clerk/nextjs/server';
-import { cases, consent, documents, forms, identity, interview, summary, tax, vault } from '@cpagent/contracts';
+import { cases, consent, documents, forms, identity, interview, messaging, summary, tax, vault } from '@cpagent/contracts';
 import { isDemo } from '@cpagent/web-kit/demo.ts';
 import { callService, errorCode } from '@cpagent/web-kit/services.ts';
 import type { ServiceName } from '@cpagent/web-kit/services.ts';
 import { z } from 'zod';
 import { demoCase, demoConsentText, demoOverview } from './demo-data.ts';
+import { demoMessages } from './messages.ts';
 import { personFrom } from './person.ts';
 import type { Person } from './person.ts';
 import type { Summary, CaseFile, ConsentText, DocumentEntry, Overview, Part } from './types.ts';
@@ -36,14 +37,15 @@ export async function loadConsentText(): Promise<Part<ConsentText | null>> {
 }
 
 export async function loadOverview(): Promise<Overview> {
-  if (isDemo()) return demoOverview();
-  const [clients, invitations, list, consentText] = await Promise.all([
+  if (isDemo()) return { ...demoOverview(), unread: { ok: true, data: demoMessages.unread() } };
+  const [clients, invitations, list, unread, consentText] = await Promise.all([
     part('identity', '/clients', z.array(identity.UserSummary)),
     part('identity', '/invitations', z.array(identity.Invitation)),
     part('case', '/cases', z.array(cases.Case)),
+    part('messaging', '/messages/unread', z.array(messaging.Unread)),
     loadConsentText(),
   ]);
-  return { clients, invitations, cases: list, consentText };
+  return { clients, invitations, cases: list, unread, consentText };
 }
 
 async function loadDocuments(caseId: string): Promise<Part<DocumentEntry[]>> {

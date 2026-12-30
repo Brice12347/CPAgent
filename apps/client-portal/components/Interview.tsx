@@ -14,6 +14,7 @@ import { AnswerSheet } from './AnswerSheet.tsx';
 import docStyles from './documents.module.css';
 import { Finished } from './Finished.tsx';
 import styles from './interview.module.css';
+import { Messages, useClientMessages } from './Messages.tsx';
 import type { ShellProps } from './Portal.tsx';
 import { SecureTray } from './SecureTray.tsx';
 import sheet from './sheet.module.css';
@@ -83,6 +84,9 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
   const [formsOpen, setFormsOpen] = useState(false);
   /** True while the sheet that is open was opened during the interview: it stays, also if the interview ends meanwhile. */
   const [sheetLive, setSheetLive] = useState(false);
+  const messages = useClientMessages(view.returns);
+  /** True once the closing screen has been shown. */
+  const closing = useRef(false);
   const [shownDoc, setShownDoc] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   /** Files that failed and have been looked at: the line above the message box stops mentioning them. */
@@ -411,10 +415,12 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
     />
   );
 
-  // While the client is in the sheet, it is not taken away: the closing screen waits until they close it.
-  if (finished && !sheetLive) {
+  // While the client is in a sheet, it is not taken away: the closing screen waits until they close it.
+  // Once it shows it stays, also when they open a sheet on it.
+  closing.current = finished && (closing.current || (!sheetLive && !messages.open));
+  if (closing.current) {
     return (
-      <Finished shell={shell} name={view.name} onForms={docs.list.some((d) => d.status !== 'rejected') ? () => openForms(null) : undefined}>
+      <Finished shell={shell} messages={messages} name={view.name} onForms={docs.list.some((d) => d.status !== 'rejected') ? () => openForms(null) : undefined}>
         {taxForms}
       </Finished>
     );
@@ -436,9 +442,17 @@ export function Interview({ shell, view }: { shell: ShellProps; demo: boolean; v
     <>
       <span className={`${styles.progress} ${styles.onlyWide}`}>{progress}</span>
       <button type="button" className={`${ui.quiet} ${styles.progress} ${styles.onlySmall}`} aria-haspopup="dialog" onClick={openPanel}>
-        {progress}
+        {left === 0 ? (
+          progress
+        ) : (
+          <>
+            {left}
+            <span className={styles.noun}> {left === 1 ? 'answer' : 'answers'}</span> to go
+          </>
+        )}
         <span className={ui.visuallyHidden}>: see your answers so far</span>
       </button>
+      <Messages messages={messages} compact />
     </>
   );
 

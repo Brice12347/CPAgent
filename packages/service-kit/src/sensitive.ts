@@ -91,6 +91,19 @@ export function containsIdentifier(text: string, opts?: IdentifierOptions): bool
   return patternsFor(opts).some((p) => p.test(withoutPlaceholders));
 }
 
+/** Three or more groups with nine to seventeen digits in all, unless they are phone numbers: 021-000-021, 1234 5678 9012. */
+const DIGIT_GROUPS = /(?<!\d)\d{2,6}(?:[ -]\d{2,6}){2,5}(?!\d)/g;
+const PHONES = /^(?:(?:1[ -])?\d{3}[ -]\d{3}[ -]\d{4}(?:[ -]|$))+$/;
+
+/**
+ * For messages between people: identifiers, and account numbers typed in groups. Dates pass, because
+ * people arrange things by date and no AI model reads these. A date has only eight digits.
+ */
+export function containsAccountOrTaxpayerNumber(text: string): boolean {
+  if (containsIdentifier(text)) return true;
+  return [...plain(text).matchAll(DIGIT_GROUPS)].some(([m]) => m.replace(/\D/g, '').length >= 9 && !PHONES.test(m));
+}
+
 export const REDACTED = '[REDACTED_IDENTIFIER]';
 
 /**

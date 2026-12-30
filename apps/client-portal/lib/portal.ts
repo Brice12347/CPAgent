@@ -21,7 +21,7 @@ export async function loadPortal(): Promise<PortalView> {
   if (!list) return { step: 'unavailable' };
   const current = pickCase(list);
   if (!current) return { step: 'no_case', name: me.displayName };
-  const base = { name: me.displayName, caseId: current.id, taxYear: current.taxYear };
+  const base = { name: me.displayName, caseId: current.id, taxYear: current.taxYear, returns: [current, ...list.filter((c) => c !== current)].map((c) => ({ caseId: c.id, taxYear: c.taxYear })) };
 
   // A case past the interview needs no consent check: show where it stands.
   if (current.status === 'open' || current.status === 'interviewing') {

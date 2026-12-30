@@ -10,7 +10,7 @@ import { loadCase, whoIsIt } from '../../../lib/load.ts';
 import { loadProblem } from '../../../lib/wording.ts';
 
 /** One return: what needs attention, the answers with their sources, and the evidence beside them. */
-export default async function CasePage({ params }: { params: Promise<{ caseId: string }> }) {
+export default async function CasePage({ params, searchParams }: { params: Promise<{ caseId: string }>; searchParams: Promise<{ show?: string | string[] }> }) {
   const who = await whoIsIt();
   if (who === 'signed_out') redirect('/sign-in');
   if (who !== 'cpa') return <NotForYou who={who} />;
@@ -19,7 +19,7 @@ export default async function CasePage({ params }: { params: Promise<{ caseId: s
   return (
     <Shell demo={isDemo()} signedIn>
       {file.ok ? (
-        <CaseView file={file.data} now={new Date().toISOString()} />
+        <CaseView file={file.data} showMessages={(await searchParams).show === 'messages'} now={new Date().toISOString()} />
       ) : (
         <section className={ui.lone}>
           <h1 className={ui.name}>{file.error === 'case_not_found' ? 'There is no such return' : 'This return could not be loaded'}</h1>

@@ -218,9 +218,15 @@ const nowIso = () => new Date().toISOString();
 const ok = <T,>(data: T): Part<T> => ({ ok: true, data });
 
 export const demoConsentText = (): Part<ConsentText | null> => ok(db().texts.find((t) => t.active) ?? null);
-export function demoOverview(): Overview {
+export function demoOverview(): Omit<Overview, 'unread'> {
   const { clients, invitations, cases: list } = db();
   return { clients: ok(clients), invitations: ok(invitations), cases: ok(list), consentText: demoConsentText() };
+}
+
+/** The return of a made-up client, for the messages that go with it. */
+export function demoCaseOf(name: string): string {
+  const client = db().clients.find((c) => c.displayName === name)!;
+  return db().cases.find((c) => c.clientUserId === client.id)!.id;
 }
 
 // ---- One return ----

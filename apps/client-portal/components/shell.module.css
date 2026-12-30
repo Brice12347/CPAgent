@@ -67,3 +67,9 @@
   flex: 1;
   flex-direction: column;
 }
+
+@media (max-width: 560px) {
+  .end {
+    gap: 14px;
+  }
+}

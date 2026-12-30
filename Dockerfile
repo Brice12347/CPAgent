@@ -17,6 +17,7 @@ COPY services/documents/package.json services/documents/
 COPY services/tax-engine/package.json services/tax-engine/
 COPY services/forms/package.json services/forms/
 COPY services/summary/package.json services/summary/
+COPY services/messaging/package.json services/messaging/
 RUN npm ci --omit=dev --ignore-scripts
 
 FROM node:26-alpine

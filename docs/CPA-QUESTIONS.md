@@ -161,6 +161,18 @@ CPAgent now works out the lines of Form 1040 that follow from the facts collecte
 
 **38. Is a summary of about eight printed pages too long?** Most of it is the reason and source of each line. A short version could leave out the lines that only add up others.
 
+## Messages with your clients
+
+You and your client can now write to each other inside CPAgent, apart from the interview.
+
+**39. Should CPAgent send an email when a message is waiting?** It would only say that there is one, never what it says. Today: no email. Your client sees a new message the next time they open CPAgent. This goes with question 24.
+
+**40. Is it right that messages stop when a return is closed?** Today: both of you can still read them, but nobody can write.
+
+**41. Do you need to keep these messages, and for how long?** Today: they are kept with the return, and nobody can edit or delete one.
+
+**42. May dates of birth be written in messages?** Today: Social Security and account numbers are refused, but dates are allowed, because you will want to name deadlines and appointments. We ask for a date of birth only under Private details.
+
 ## Answered
 
 None yet.

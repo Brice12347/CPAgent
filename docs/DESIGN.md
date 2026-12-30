@@ -134,6 +134,12 @@ A reply can take a minute, because of the model's rate limit. The wait shows wha
   - **Removing a file** asks once more, in place, and deletes it.
   - Files are named by what is on them, or by when they were added. Their own names are never sent, because they often hold personal details. The client is never offered the file itself: only the CPA can open it.
   - After the interview is submitted, the forms can be looked at from the finished screen, but not changed. Those left undecided say that the CPA will look at them. If that happens while the sheet is open, it stays open and says so. The closing screen waits until the client closes it.
+- **Messages** (`components/Messages.tsx`): what the client and their CPA write to each other, apart from the interview.
+  - **The way in** is "Messages" in the bar, from consent to the finished screen. A sand badge says how many are new. In the interview on phones a speech bubble stands for the word, and "answers" is left out of the count.
+  - **A white sheet** opens as it does for the tax forms. It says that the CPA reads what is written there and CPAgent does not.
+  - A client with returns for several years chooses which one they write about. The sheet opens on the one with something new.
+  - A message with a Social Security or account number is refused, and the words stay in the box to be corrected. Dates are allowed.
+  - If the interview ends while the sheet is open, the closing screen waits until the client closes it. What they had written is still there.
 - **Finished:** the sky again, moving, with "That is everything" and the client's first name. If the client added tax forms, a quiet link opens them.
 
 ## Rules
@@ -166,6 +172,7 @@ A reply can take a minute, because of the model's rate limit. The wait shows wha
 ### Screens
 
 - **Clients** (`/`): one table in four groups, with what waits for the CPA first and the longest wait at its top. An invitation code is shown once, in the page's memory only. Anything that would take it away asks first.
+  - A return with new messages is listed under "Waiting for you", wherever it stands, with a sand link that opens them.
   - A return can be opened for any year a client does not have yet, at their newest return. The year is on the button, an unusual one is pointed out, and when the usual year is taken nothing is chosen, because a year cannot be changed afterwards.
 - **A return** (`/cases/[caseId]`): the record on the left, the evidence on the right.
   - **Needs your attention** comes first, in three groups: *Decide* (on sand), *Unresolved with the client* and *Check*. One gap is listed once. After the interview, items that nobody answered are listed too, so a return ended early never looks complete. A tax form that was turned down is under *Check*, and an exact copy of an accepted form is named as one. The CPA can still use it.
@@ -177,7 +184,7 @@ A reply can take a minute, because of the model's rate limit. The wait shows wha
   - **Filled IRS forms** come once the interview is finished: Form 1040, and Schedule B when it is required, each its own file. Below each is the list of what is blank on it and why. A form opens like the original file does, after a line that says which private details it shows.
   - **Answers** are a table: item, answer, where it comes from. Every source is a control that opens the message or the box beside it, marks it with a ring and moves the focus there. "Back to the source" returns.
   - **A change** needs a value and a note on where it comes from. The earlier value stays, struck through, under the new one.
-  - **The evidence panel** has two tabs, the conversation (read-only) and the tax forms. It stays in view and scrolls by itself. Below 980px it follows the record.
+  - **The evidence panel** has three tabs: the conversation (read-only), the tax forms, and the messages with the client. The third is where the CPA writes, and its tab says how many are new. A message counts as read only once it is on the screen. It stays in view and scrolls by itself. Below 980px it follows the record.
   - **A step** such as "Send it back" first says what it means for the client, and what CPAgent does not do. Closing is final, says so, and is the only red button there. If the return has moved on since the page was opened, nothing is changed and the page says so.
 - **Detailed summary** (`/cases/[caseId]/summary`), once the interview is finished: one sheet to read from top to bottom, or print. What the CPA has to act on comes first (flagged items, missing documents, open questions, suggestions) and fits on the first page. Then come the reason, values and sources of every line, the assumptions, and what is left out. On paper there is no bar and no button.
 - **Consent wording** (`/consent`): the active text as clients see it, and a form for a new version. Whether counsel approved it is a question with nothing chosen.

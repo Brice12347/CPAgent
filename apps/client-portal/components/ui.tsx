@@ -28,6 +28,14 @@ export function ClipIcon() {
   );
 }
 
+export function MessageIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M2.5 3.5h11v7.5H7.25L4.5 13.25V11h-2z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function LockIcon() {
   return (
     <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">

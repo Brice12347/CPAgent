@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { containsIdentifier, findIdentifiers, isSensitiveKey, redactIdentifiers } from '../src/sensitive.ts';
+import { containsIdentifier, findIdentifiers, isSensitiveKey, redactIdentifiers, containsAccountOrTaxpayerNumber } from '../src/sensitive.ts';
 
 describe('containsIdentifier', () => {
   it.each(['123-45-6789', 'my ssn is 123 45 6789', '123456789', 'acct 000123456789'])('flags %s', (text) => {
@@ -134,5 +134,14 @@ describe('identifiers typed with unusual characters', () => {
     for (const t of ['Thanks \u2014 what\u2019s in box\u00a01\u2026?', 'EIN 12\u20113456789', 'ZIP 62701\u20131234', 'years 2024\u20132025', '\u00bd of $52,000.00']) {
       expect(redactIdentifiers(t, { freeText: true })).toEqual({ text: t, count: 0 });
     }
+  });
+});
+
+describe('containsAccountOrTaxpayerNumber', () => {
+  it.each(['123-45-6789', '000123456789', 'routing 021-000-021', 'account 1234 5678 9012', '4111 1111 1111 1111', '1234\u20115678\u20119012'])('refuses %s', (text) => {
+    expect(containsAccountOrTaxpayerNumber(text)).toBe(true);
+  });
+  it.each(['04/15/2027', '04-15-2027', '2027-04-15', 'March 14, 1985', '555-201-3344', '1 555 201 3344', '555-201-3344 555-201-3345', '(555) 201-3344', '97201-1234', '12-3456789', '$41,250.17 / 3890.40', '25 40 60'])('lets %s through', (text) => {
+    expect(containsAccountOrTaxpayerNumber(text)).toBe(false);
   });
 });

@@ -1,26 +1,33 @@
 'use client';
 
 import { isBusy, notReadText } from '@cpagent/web-kit/forms.ts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { useMessages } from '@cpagent/web-kit/useMessages.ts';
 import { failureText } from '@cpagent/findings/attention.ts';
 import type { CaseFile, Collected, DocumentEntry, TaxForm } from '../lib/types.ts';
 import { documentStatus, documentTitle } from '../lib/wording.ts';
 import type { Shown } from './CaseView.tsx';
 import styles from './evidence.module.css';
 import { FormReview } from './FormReview.tsx';
+import { Messages } from './Messages.tsx';
 import { PrivateFile } from './PrivateFile.tsx';
 import { NotLoaded, Problem, When, focusOn, ui, useOpener } from './ui.tsx';
 import { useSend } from './useSend.ts';
 
-type Props = { caseFile: CaseFile; collected: Collected[]; shown: Shown; readOnly: boolean; clientName: string; /** Takes the reader back to the source they came from. */ onBack: () => void };
-type Tab = 'chat' | 'forms';
+type Props = { caseFile: CaseFile; startWithMessages: boolean; collected: Collected[]; shown: Shown; readOnly: boolean; clientName: string; /** Takes the reader back to the source they came from. */ onBack: () => void };
+type Tab = 'chat' | 'forms' | 'messages';
 
-/** The evidence for the record beside it: what the client said, and the papers they added. */
-export function EvidencePanel({ caseFile, collected, shown, readOnly, clientName, onBack }: Props) {
+/** The evidence for the record beside it: what the client said, and the papers they added. The CPA writes to the client here too. */
+export function EvidencePanel({ caseFile, startWithMessages, collected, shown, readOnly, clientName, onBack }: Props) {
   const { interview, documents } = caseFile;
   const waiting = documents.ok && documents.data.some((d) => d.doc.status === 'needs_review');
-  const [tab, setTab] = useState<Tab>(waiting ? 'forms' : 'chat');
+  const [tab, setTab] = useState<Tab>(startWithMessages ? 'messages' : waiting ? 'forms' : 'chat');
+  // On narrow screens the panel is below the record. A message counts as read only when it can be seen.
+  const inView = useInView('panel-messages');
+  const reading = tab === 'messages' && inView;
+  const messages = useMessages(caseFile.case.id, 'cpa', reading);
+  const scroll = useRef<HTMLDivElement>(null);
   const [marked, setMarked] = useState<string | null>(null);
 
   // A source was followed: open its tab, bring the place into view, mark it and move the focus there.
@@ -42,18 +49,20 @@ export function EvidencePanel({ caseFile, collected, shown, readOnly, clientName
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: 'chat', label: 'Conversation' },
     { id: 'forms', label: documents.ok ? `Tax forms (${documents.data.filter((d) => d.doc.status !== 'rejected').length})` : 'Tax forms' },
+    { id: 'messages', label: messages.unread > 0 && !reading ? `Messages (${messages.unread} new)` : 'Messages' },
   ];
   function onKey(e: KeyboardEvent) {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const next = tab === 'chat' ? 'forms' : 'chat';
+    const at = tabs.findIndex((t) => t.id === tab) + (e.key === 'ArrowRight' ? 1 : -1);
+    const next = tabs.at(at % tabs.length)!.id;
     setTab(next);
     document.getElementById(`tab-${next}`)?.focus();
   }
 
   return (
-    <aside id="evidence" className={styles.panel} aria-label="Evidence">
+    <aside id="evidence" className={styles.panel} aria-label="Evidence and messages">
       <div className={styles.top}>
-        <div className={styles.tabs} role="tablist" aria-label="Evidence" onKeyDown={onKey}>
+        <div className={styles.tabs} role="tablist" aria-label="Evidence and messages" onKeyDown={onKey}>
           {tabs.map((t) => (
             <button key={t.id} id={`tab-${t.id}`} type="button" role="tab" aria-selected={tab === t.id} aria-controls={`panel-${t.id}`} tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)}>
               {t.label}
@@ -73,7 +82,7 @@ export function EvidencePanel({ caseFile, collected, shown, readOnly, clientName
           </button>
         ) : null}
       </div>
-      <div className={styles.scroll}>
+      <div className={styles.scroll} ref={scroll}>
         <div id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" hidden={tab !== 'chat'}>
           {!interview.ok ? <NotLoaded what="The conversation" error={interview.error} /> : null}
           {interview.ok && interview.data.messages.length === 0 ? <p>The client has not started the interview.</p> : null}
@@ -95,9 +104,24 @@ export function EvidencePanel({ caseFile, collected, shown, readOnly, clientName
           {documents.ok && documents.data.length === 0 ? <p>The client has not added any tax forms.</p> : null}
           {documents.ok ? documents.data.map((entry) => <PaperCard key={entry.doc.id} entry={entry} all={documents.data} collected={collected} taxYear={caseFile.case.taxYear} readOnly={readOnly} marked={marked} />) : null}
         </div>
+        <div id="panel-messages" role="tabpanel" aria-labelledby="tab-messages" hidden={tab !== 'messages'}>
+          <Messages messages={messages} shown={tab === 'messages'} scroller={scroll} clientName={clientName} readOnly={readOnly} />
+        </div>
       </div>
     </aside>
   );
+}
+
+/** Whether an element, which is always on the page, can be seen: not hidden, and not scrolled away. */
+function useInView(id: string): boolean {
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    // The bar covers the top of the page.
+    const observer = new IntersectionObserver((seen) => setInView(seen.at(-1)!.isIntersecting), { rootMargin: '-60px 0px -60px 0px' });
+    observer.observe(document.getElementById(id)!);
+    return () => observer.disconnect();
+  }, [id]);
+  return inView;
 }
 
 function PaperCard({ entry, all, collected, taxYear, readOnly, marked }: { entry: DocumentEntry; all: DocumentEntry[]; collected: Collected[]; taxYear: number; readOnly: boolean; marked: string | null }) {

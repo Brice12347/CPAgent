@@ -23,7 +23,7 @@ export function Portal({ view, demo }: { view: PortalView; demo: boolean }) {
       if (!view.text) {
         return <Notice shell={shell} title="Almost ready" body="Your CPA is still preparing the consent form. Check back after they let you know it is ready." />;
       }
-      return <ConsentStep shell={shell} demo={demo} caseId={view.caseId} name={view.name} text={view.text} onDone={() => advance('interview')} />;
+      return <ConsentStep shell={shell} demo={demo} caseId={view.caseId} returns={view.returns} name={view.name} text={view.text} onDone={() => advance('interview')} />;
     case 'interview':
       return <Interview key={view.caseId} shell={shell} demo={demo} view={view} />;
     case 'no_case':

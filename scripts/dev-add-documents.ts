@@ -1,6 +1,6 @@
 /**
  * Adds a service to a local setup made before it existed: the documents service, or another one
- * with --service=tax-engine, forms or summary. It only adds: no existing key, setting or data is replaced, unlike
+ * with --service=tax-engine, forms, summary or messaging. It only adds: no existing key, setting or data is replaced, unlike
  * npm run setup:dev -- --force. Development only. Restart npm run dev afterwards.
  */
 import { randomBytes } from 'node:crypto';
@@ -16,6 +16,7 @@ const ADDABLE = {
   'tax-engine': { database: null, settings: () => [] },
   forms: { database: null, settings: () => [] },
   summary: { database: null, settings: () => [] },
+  messaging: { database: 'cpagent_messaging', settings: () => [] },
 };
 const service = (process.argv.find((a) => a.startsWith('--service='))?.slice(10) ?? 'documents') as keyof typeof ADDABLE;
 if (!Object.hasOwn(ADDABLE, service)) {
@@ -91,4 +92,4 @@ for (const name of others) {
 }
 await save(service, serviceEnv);
 console.log(`Added services/${service}/.env and told the other services about it. Restart npm run dev.`);
-if (service !== 'documents') console.log(`Add ${service.toUpperCase().replace('-', '_')}_URL=${url} to apps/cpa-dashboard/.env.local too.`);
+if (service !== 'documents') console.log(`Add ${service.toUpperCase().replace('-', '_')}_URL=${url} to apps/cpa-dashboard/.env.local${service === 'messaging' ? ' and apps/client-portal/.env.local' : ''} too.`);

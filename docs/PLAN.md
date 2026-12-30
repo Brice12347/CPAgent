@@ -148,7 +148,8 @@ One repository with separately built and deployed services. This is a monorepo, 
 4. **Output:**
    - `tax-engine` for the Phase 2 scope, `forms` producing the filled IRS PDF, and `summary`.
 5. **CPA collaboration:**
-   - `messaging`: in-app messages, the live view of an interview, and stepping in.
+   - `messaging`: in-app messages (built on 2026-12-30), the live view of an interview, and stepping in (both not built yet).
+   - As built, the pages ask the service for new messages every 15 to 60 seconds. Azure Web PubSub waits until Azure hosting is set up.
 
 **The MVP is complete at the end of Phase 5.**
 
