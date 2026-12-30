@@ -26,7 +26,7 @@ jobs:
           --health-timeout 3s
           --health-retries 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
@@ -45,7 +45,7 @@ jobs:
       matrix:
         service: [identity, audit, case, vault, consent, llm-gateway, interview, documents, tax-engine, forms, summary, messaging]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Build image
         run: docker build --build-arg SERVICE=${{ matrix.service }} -t cpagent-${{ matrix.service }}:ci .
 
@@ -55,7 +55,7 @@ jobs:
       run:
         working-directory: infra/terraform
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
       - run: terraform fmt -check -diff
       - run: terraform init -backend=false -input=false
@@ -64,7 +64,7 @@ jobs:
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v2
